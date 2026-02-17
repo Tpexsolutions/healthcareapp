@@ -28,11 +28,30 @@ class AuthService {
           'success': true,
           'message': response.data['message'] ?? 'OTP sent successfully',
           'email': response.data['email'] ?? email,
+          'cooldownSeconds': response.data['cooldownSeconds'],
         };
       }
       /// Exception.
       throw Exception(response.data['message'] ?? 'Failed to send OTP');
     } on DioException catch (e) {
+      if (e.response != null && e.response?.statusCode == 429) {
+        final data = e.response?.data;
+        if (data is Map) {
+          return {
+            'success': false,
+            'message': data['message'] ?? 'Please wait before requesting another OTP.',
+            'retryAfterSeconds': data['retryAfterSeconds'],
+            'email': email,
+          };
+        }
+        return {
+          'success': false,
+          'message': 'Please wait before requesting another OTP.',
+          'retryAfterSeconds': 30,
+          'email': email,
+        };
+      }
+
       String errorMessage = 'Failed to send OTP';
       if (e.response != null) {
         errorMessage = e.response?.data['message'] ?? errorMessage;

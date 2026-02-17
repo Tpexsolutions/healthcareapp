@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor_register/doctor_register_flow_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor_register/doctor_register_widgets.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 
 // Admin flow: start doctor registration by providing the doctor's email.
 //
 // This screen is used by the admin to initiate the doctor registration wizard
 // (DoctorRegisterFlowScreen) in "adminMode".
 class AdminAddDoctorEmailScreen extends StatefulWidget {
-  /// AdminAddDoctorEmailScreen.
+  /// AdminAddDoctorEmailScreen.  
   const AdminAddDoctorEmailScreen({super.key});
 
   @override
@@ -60,38 +61,40 @@ class _AdminAddDoctorEmailScreenState extends State<AdminAddDoctorEmailScreen> {
   /// build.
   Widget build(BuildContext context) {
     /// DoctorRegisterScaffold.
-    return DoctorRegisterScaffold(
-      title: 'Add Doctor',
-      subtitle: 'Enter the doctor\'s email to start registration',
-      onBack: () => Navigator.pop(context),
-      onNext: _next,
-      backLabel: 'Back',
-      nextLabel: 'Next',
-      currentStep: 1,
-      totalSteps: 1,
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// DoctorLabel.
-            const DoctorLabel(text: 'Doctor Email'),
-            /// SizedBox.
-            const SizedBox(height: 10),
-            DoctorTextField(
-              controller: _emailController,
-              hint: 'Enter doctor email',
-              keyboardType: TextInputType.emailAddress,
-              prefixIcon: const Icon(Iconsax.sms, size: 20),
-              validator: (value) {
-                final v = value?.trim() ?? '';
-                if (v.isEmpty) return 'Please enter doctor email';
-                final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-                if (!emailRegex.hasMatch(v)) return 'Please enter a valid email';
-                return null;
-              },
-            ),
-          ],
+    return AdminGuard(
+      child: DoctorRegisterScaffold(
+        title: 'Add Doctor',
+        subtitle: 'Enter the doctor\'s email to start registration',
+        onBack: () => Navigator.pop(context),
+        onNext: _next,
+        backLabel: 'Back',
+        nextLabel: 'Next',
+        currentStep: 1,
+        totalSteps: 1,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              /// DoctorLabel.
+              const DoctorLabel(text: 'Doctor Email'),
+              /// SizedBox.
+              const SizedBox(height: 10),
+              DoctorTextField(
+                controller: _emailController,
+                hint: 'Enter doctor email',
+                keyboardType: TextInputType.emailAddress,
+                prefixIcon: const Icon(Iconsax.sms, size: 20),
+                validator: (value) {
+                  final v = value?.trim() ?? '';
+                  if (v.isEmpty) return 'Please enter doctor email';
+                  final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                  if (!emailRegex.hasMatch(v)) return 'Please enter a valid email';
+                  return null;
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -401,8 +401,6 @@ class Doctor {
   final String? bio;
   final String? hospitalName;
   final String? location;
-  final double? rating;
-  final int? reviewCount;
   final int? yearsOfExperience;
   final double? consultationFee;
   final List<String>? languages;
@@ -418,8 +416,6 @@ class Doctor {
     this.bio,
     this.hospitalName,
     this.location,
-    this.rating,
-    this.reviewCount,
     this.yearsOfExperience,
     this.consultationFee,
     this.languages,
@@ -438,8 +434,6 @@ class Doctor {
       bio: 'Dr. Sarah Johnson is a board-certified cardiologist with over 15 years of experience in treating heart conditions. She specializes in interventional cardiology and has performed over 1,000 successful procedures.',
       hospitalName: 'City General Hospital',
       location: 'New York, USA',
-      rating: 4.8,
-      reviewCount: 124,
       yearsOfExperience: 15,
       consultationFee: 120.00,
       languages: ['English', 'Spanish', 'French'],

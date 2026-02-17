@@ -1,6 +1,8 @@
 /// lib\presentation\screens\auth\login_screen.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tpex_healthcare/services/auth_service.dart';
@@ -32,9 +34,48 @@ class _LoginScreenState extends State<LoginScreen> {
   // Calls the backend endpoints for sendOtp / verifyOtp.
   final AuthService _authService = AuthService();
 
+  Timer? _cooldownTimer;
+  String? _lastOtpEmail;
+  int _cooldownRemainingSeconds = 0;
+
+  bool _isCooldownActiveFor(String email) {
+    if (_cooldownRemainingSeconds <= 0) return false;
+    return (_lastOtpEmail ?? '') == email.trim();
+  }
+
+  void _startCooldown({required String email, required int seconds}) {
+    final safeSeconds = seconds < 0 ? 0 : seconds;
+    _cooldownTimer?.cancel();
+    _lastOtpEmail = email.trim();
+
+    setState(() {
+      _cooldownRemainingSeconds = safeSeconds;
+    });
+
+    if (safeSeconds == 0) return;
+
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_cooldownRemainingSeconds <= 1) {
+        setState(() {
+          _cooldownRemainingSeconds = 0;
+        });
+        t.cancel();
+        return;
+      }
+      setState(() {
+        _cooldownRemainingSeconds--;
+      });
+    });
+  }
+
   @override
   /// dispose.
   void dispose() {
+    _cooldownTimer?.cancel();
     emailController.dispose();
     super.dispose();
   }
@@ -187,28 +228,64 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _isLoading ? null : () async {
                         // Only continue if the email form is valid.
                         if (_formKey.currentState!.validate()) {
-                          setState(() => _isLoading = true);
                           final email = emailController.text.trim();
+
+                          if (_isCooldownActiveFor(email)) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'You can login again after $_cooldownRemainingSeconds seconds.',
+                                ),
+                                backgroundColor: Colors.orange,
+                              ),
+                            );
+                            return;
+                          }
+
+                          setState(() => _isLoading = true);
                           try {
                             // Ask backend to send the OTP to the email.
-                            await _authService.sendOtp(email);
+                            final result = await _authService.sendOtp(email);
                             if (!mounted) return;
 
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              /// SnackBar.
-                              const SnackBar(
-                                content: Text('OTP sent successfully to your email'),
-                                backgroundColor: Colors.green,
-                              ),
-                            );
+                            final success = result['success'] == true;
+                            if (success) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('OTP sent successfully to your email'),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
 
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                // Next screen: OTP verification.
-                                builder: (_) => OtpScreen(email: email),
-                              ),
-                            );
+                              final cooldownSeconds = (result['cooldownSeconds'] as num?)?.toInt() ?? 30;
+                              _startCooldown(email: email, seconds: cooldownSeconds);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => OtpScreen(
+                                    email: email,
+                                    initialResendSeconds: cooldownSeconds,
+                                  ),
+                                ),
+                              );
+                            } else {
+                              final message = (result['message'] ?? '').toString().trim();
+                              final retryAfterSeconds = (result['retryAfterSeconds'] as num?)?.toInt() ?? 30;
+
+                              _startCooldown(email: email, seconds: retryAfterSeconds);
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    message.isEmpty
+                                        ? 'You can login again after $retryAfterSeconds seconds.'
+                                        : message,
+                                  ),
+                                  backgroundColor: Colors.orange,
+                                ),
+                              );
+                            }
                           } catch (e) {
                             if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(

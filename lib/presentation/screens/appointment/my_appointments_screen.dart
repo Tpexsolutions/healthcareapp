@@ -8,8 +8,10 @@ import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/presentation/blocs/appointment/appointment_bloc.dart';
+import 'package:tpex_healthcare/presentation/screens/doctor/doctor_detail_screen.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
+import 'package:tpex_healthcare/services/storage_service.dart';
 
 // MyAppointmentsScreen shows the logged-in user's appointments.
 //
@@ -33,7 +35,10 @@ class MyAppointmentsScreen extends StatefulWidget {
 class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
   // Service used for appointment actions (cancel/reschedule).
   final AppointmentService _appointmentService = AppointmentService();
-  String _typeFilter = 'all';
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  bool _isPatient = true;
 
   @override
   /// initState.
@@ -41,10 +46,92 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
     super.initState();
     // Ask the BLoC to load appointments when the screen opens.
     context.read<AppointmentBloc>().add(LoadAppointments());
+    _loadRole();
+    _searchController.addListener(() {
+      setState(() {
+        _searchQuery = _searchController.text;
+      });
+    });
   }
 
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRole() async {
+    final role = (await StorageService.getUserRole())?.trim() ?? '';
+    if (!mounted) return;
+    setState(() {
+      _isPatient = role != 'doctor';
+    });
+  }
+
+  TimeOfDay? _parseTimeSlot(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return null;
+
+    final twelve = RegExp(r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$').firstMatch(v);
+    if (twelve != null) {
+      var hh = int.tryParse(twelve.group(1)!);
+      final mm = int.tryParse(twelve.group(2)!);
+      final ap = twelve.group(3)!.toUpperCase();
+      if (hh == null || mm == null) return null;
+      if (hh < 1 || hh > 12 || mm < 0 || mm > 59) return null;
+      if (hh == 12) hh = 0;
+      if (ap == 'PM') hh += 12;
+      return TimeOfDay(hour: hh, minute: mm);
+    }
+
+    final twentyFour = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v);
+    if (twentyFour != null) {
+      final hh = int.tryParse(twentyFour.group(1)!);
+      final mm = int.tryParse(twentyFour.group(2)!);
+      if (hh == null || mm == null) return null;
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return TimeOfDay(hour: hh, minute: mm);
+    }
+
+    return null;
+  }
+
+  DateTime? _appointmentStartLocal(DateTime dateTime, String timeSlot) {
+    final t = _parseTimeSlot(timeSlot);
+    if (t == null) return null;
+    return DateTime(dateTime.year, dateTime.month, dateTime.day, t.hour, t.minute);
+  }
+
+  Future<void> _handleAppointmentTap(AppointmentEntity appointment) async {
+    if (!_isPatient) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          content: const Text('Do you want to book this appointment?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('No'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Yes'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DoctorDetailScreen(doctor: appointment.doctor),
+      ),
+    );
   }
 
   @override
@@ -52,8 +139,9 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
   Widget build(BuildContext context) {
     /// Scaffold.
     return Scaffold(
-      body: BlocBuilder<AppointmentBloc, AppointmentState>(
-        builder: (context, state) {
+      body: SafeArea(
+        child: BlocBuilder<AppointmentBloc, AppointmentState>(
+          builder: (context, state) {
           if (state is AppointmentLoading) {
             /// Center.
             return const Center(child: LoadingIndicator());
@@ -71,119 +159,60 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
               return _buildEmptyState(context);
             }
 
-            final now = DateTime.now();
-            final filtered = appointments.where((a) {
-              final localDateTime = a.dateTime.toLocal();
-              final type = a.consultationType.trim().toLowerCase();
-              switch (_typeFilter) {
-                case 'today':
-                  return _isSameDay(localDateTime, now);
-                case 'in_clinic':
-                  return type == 'in_clinic';
-                case 'online':
-                  return type == 'online_chat' || type == 'online_video';
-                case 'all':
-                default:
-                  return true;
-              }
-            }).toList(growable: false);
+            final q = _searchQuery.trim().toLowerCase();
+            final filtered = q.isEmpty
+                ? appointments
+                : appointments.where((a) {
+                    final doctorName = a.doctor.name.toLowerCase();
+                    final specialty = a.doctor.specialty.toLowerCase();
+                    final education = a.doctor.education.toLowerCase();
+                    final location = a.doctor.location.toLowerCase();
+                    final status = a.status.toLowerCase();
+                    final type = _formatConsultationType(a.consultationType).toLowerCase();
+                    final patientName = a.patientName.toLowerCase();
+                    final timeSlot = a.timeSlot.toLowerCase();
+                    final date = DateFormat('MMM d, y').format(a.dateTime.toLocal()).toLowerCase();
+
+                    return doctorName.contains(q) ||
+                        specialty.contains(q) ||
+                        education.contains(q) ||
+                        location.contains(q) ||
+                        status.contains(q) ||
+                        type.contains(q) ||
+                        patientName.contains(q) ||
+                        timeSlot.contains(q) ||
+                        date.contains(q);
+                  }).toList(growable: false);
 
             return Column(
               children: [
+                const SizedBox(height: 8),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('All'),
-                          selected: _typeFilter == 'all',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Search appointments',
+                      prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+                      suffixIcon: _searchQuery.trim().isEmpty
+                          ? null
+                          : IconButton(
+                              onPressed: () {
+                                _searchController.clear();
+                              },
+                              icon: const Icon(Icons.close, color: AppColors.textSecondary),
                             ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'all'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('Today'),
-                          selected: _typeFilter == 'today',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'today'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('In-clinic'),
-                          selected: _typeFilter == 'in_clinic',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'in_clinic'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('Online Consultant'),
-                          selected: _typeFilter == 'online',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'online'),
-                        ),
-                      ],
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppColors.outline),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                      ),
                     ),
                   ),
                 ),
@@ -198,7 +227,8 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
 
           /// Center.
           return const Center(child: LoadingIndicator());
-        },
+          },
+        ),
       ),
     );
   }
@@ -298,10 +328,21 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
 
   /// _buildAppointmentTile.
   Widget _buildAppointmentTile(AppointmentEntity appointment) {
-    final isUpcoming = appointment.dateTime.isAfter(DateTime.now());
-    // Management actions are only enabled for upcoming confirmed appointments.
-    // This prevents attempting to modify already-cancelled or past appointments.
-    final canManage = isUpcoming && appointment.status.toLowerCase() == 'confirmed';
+    final start = _appointmentStartLocal(appointment.dateTime, appointment.timeSlot);
+    final now = DateTime.now();
+    final scheduledStart = (start ?? appointment.dateTime).toLocal();
+    final isUpcoming = scheduledStart.isAfter(now);
+
+    final isConfirmed = appointment.status.toLowerCase() == 'confirmed';
+    final canCancel = isUpcoming && isConfirmed;
+
+    final canReschedule = canCancel &&
+        scheduledStart.difference(now) >= const Duration(hours: 24) &&
+        (appointment.rescheduleCount) < 1;
+
+    final secondaryLine = appointment.doctor.location.trim().isNotEmpty
+        ? appointment.doctor.location.trim()
+        : appointment.doctor.education;
 
     /// Card.
     return Card(
@@ -312,9 +353,10 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
         child: Column(
           children: [
             ListTile(
+              onTap: () => _handleAppointmentTap(appointment),
               title: Text(appointment.doctor.name, style: AppTextStyles.titleSmall),
               subtitle: Text(
-                '${appointment.doctor.specialty} • ${appointment.doctor.education}\n'
+                '${appointment.doctor.specialty} • $secondaryLine\n'
                 '${DateFormat('MMM d, y').format(appointment.dateTime)} • ${appointment.timeSlot} • ${_formatConsultationType(appointment.consultationType)}\n'
                 'Patient: ${appointment.patientName} • Payment: ${appointment.paymentStatus}',
                 style: AppTextStyles.bodySmall,
@@ -331,24 +373,27 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
                 ),
               ),
             ),
-            if (canManage)
+            if (canCancel || canReschedule)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: Row(
                   children: [
-                    TextButton(
-                      onPressed: () => _showRescheduleDialog(appointment),
-                      child: const Text('Reschedule'),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () => _showCancelDialog(appointment),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.red,
+                    if (canReschedule)
+                      TextButton(
+                        onPressed: () => _showRescheduleDialog(appointment),
+                        child: const Text('Reschedule'),
                       ),
-                      child: const Text('Cancel'),
-                    ),
+                    if (canReschedule && canCancel)
+                      /// SizedBox.
+                      const SizedBox(width: 8),
+                    if (canCancel)
+                      TextButton(
+                        onPressed: () => _showCancelDialog(appointment),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.red,
+                        ),
+                        child: const Text('Cancel'),
+                      ),
                   ],
                 ),
               ),
@@ -364,7 +409,7 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
       case 'online_video':
         return 'Online';
       case 'online_chat':
-        return 'Online Consultant';
+        return 'Online';
       case 'in_clinic':
       default:
         return 'In-clinic';

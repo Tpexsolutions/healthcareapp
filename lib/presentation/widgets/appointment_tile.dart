@@ -23,10 +23,47 @@ class AppointmentTile extends StatelessWidget {
     this.onTap,
   });
 
+  TimeOfDay? _parseTimeSlot(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return null;
+
+    final twelve = RegExp(r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$').firstMatch(v);
+    if (twelve != null) {
+      var hh = int.tryParse(twelve.group(1)!);
+      final mm = int.tryParse(twelve.group(2)!);
+      final ap = twelve.group(3)!.toUpperCase();
+      if (hh == null || mm == null) return null;
+      if (hh < 1 || hh > 12 || mm < 0 || mm > 59) return null;
+      if (hh == 12) hh = 0;
+      if (ap == 'PM') hh += 12;
+      return TimeOfDay(hour: hh, minute: mm);
+    }
+
+    final twentyFour = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v);
+    if (twentyFour != null) {
+      final hh = int.tryParse(twentyFour.group(1)!);
+      final mm = int.tryParse(twentyFour.group(2)!);
+      if (hh == null || mm == null) return null;
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return TimeOfDay(hour: hh, minute: mm);
+    }
+
+    return null;
+  }
+
+  DateTime? _appointmentStartLocal(DateTime dateTime, String timeSlot) {
+    final t = _parseTimeSlot(timeSlot);
+    if (t == null) return null;
+    return DateTime(dateTime.year, dateTime.month, dateTime.day, t.hour, t.minute);
+  }
+
   @override
   /// build.
   Widget build(BuildContext context) {
-    final isPast = appointment.dateTime.isBefore(DateTime.now());
+    final start = _appointmentStartLocal(appointment.dateTime, appointment.timeSlot);
+    final isPast = start != null
+        ? !DateTime.now().isBefore(start)
+        : appointment.dateTime.isBefore(DateTime.now());
     final statusColor = _getStatusColor(appointment.status);
     final textTheme = Theme.of(context).textTheme;
 

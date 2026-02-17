@@ -2,8 +2,10 @@
 ///
 /// Auto-generated documentation comments.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:tpex_healthcare/core/constants/api_endpoints.dart';
 import 'package:tpex_healthcare/data/datasources/remote/api_client.dart';
@@ -19,20 +21,29 @@ class FileDownloadService {
     return name.replaceAll(RegExp(r'[\\/\n\r\t]'), '_');
   }
 
-  /// downloadFileToTemp.
-  Future<File> downloadFileToTemp({
+  MimeType _mimeTypeFromExtension(String ext) {
+    final e = ext.trim().toLowerCase();
+    switch (e) {
+      case 'pdf':
+        return MimeType.pdf;
+      case 'png':
+        return MimeType.png;
+      case 'jpg':
+      case 'jpeg':
+        return MimeType.jpeg;
+      default:
+        return MimeType.other;
+    }
+  }
+
+  Future<Uint8List> _downloadBytes({
     required String fileId,
-    required String fileName,
   }) async {
     final token = await StorageService.getAuthToken();
     if (token == null || token.trim().isEmpty) {
       /// Exception.
       throw Exception('Unauthorized. Please login again.');
     }
-
-    final tempDir = Directory.systemTemp;
-    final safeName = _sanitizeFileName(fileName);
-    final filePath = '${tempDir.path}${Platform.pathSeparator}$safeName';
 
     final response = await _apiClient.dio.get<List<int>>(
       ApiEndpoints.fileById(fileId),
@@ -47,18 +58,51 @@ class FileDownloadService {
       throw Exception('Failed to download file');
     }
 
+    return Uint8List.fromList(response.data!);
+  }
+
+  /// downloadFileToTemp.
+  Future<File> downloadFileToTemp({
+    required String fileId,
+    required String fileName,
+  }) async {
+    final tempDir = Directory.systemTemp;
+    final safeName = _sanitizeFileName(fileName);
+    final filePath = '${tempDir.path}${Platform.pathSeparator}$safeName';
+
+    final bytes = await _downloadBytes(fileId: fileId);
+
     final file = File(filePath);
-    await file.writeAsBytes(response.data!, flush: true);
+    await file.writeAsBytes(bytes, flush: true);
     return file;
   }
 
   /// download.
-  Future<void> download({
+  Future<String?> download({
     required String fileId,
     required String fileName,
   }) async {
-    /// downloadFileToTemp.
-    await downloadFileToTemp(fileId: fileId, fileName: fileName);
+    final safeName = _sanitizeFileName(fileName);
+    final bytes = await _downloadBytes(fileId: fileId);
+
+    final dotIndex = safeName.lastIndexOf('.');
+    String baseName = safeName;
+    String extension = '';
+    if (dotIndex > 0 && dotIndex < safeName.length - 1) {
+      baseName = safeName.substring(0, dotIndex);
+      extension = safeName.substring(dotIndex + 1);
+    }
+    if (extension.trim().isEmpty) {
+      extension = 'bin';
+    }
+
+    final savedPath = await FileSaver.instance.saveAs(
+      name: baseName,
+      bytes: bytes,
+      fileExtension: extension,
+      mimeType: _mimeTypeFromExtension(extension),
+    );
+    return savedPath;
   }
 
   /// downloadAndOpen.

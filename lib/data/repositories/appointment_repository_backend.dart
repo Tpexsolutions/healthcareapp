@@ -1,6 +1,8 @@
 /// lib\data\repositories\appointment_repository_backend.dart
 ///
 /// Auto-generated documentation comments.
+library appointment_repository_backend;
+
 import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
 import 'package:tpex_healthcare/presentation/blocs/appointment/appointment_bloc.dart'
@@ -28,7 +30,23 @@ class AppointmentRepositoryBackend implements AppointmentRepository {
     // Backend doctor object uses doctor profile fields.
     // Here we normalize it into the DoctorEntity used by the UI.
     final name = (m['fullName'] as String?) ?? '';
-    final specialty = (m['highestDegree'] as String?) ?? '';
+
+    int? parseRating(dynamic value) {
+      if (value == null) return null;
+      if (value is num) {
+        final n = value.toInt();
+        return (n >= 1 && n <= 5) ? n : null;
+      }
+      if (value is String) {
+        final n = int.tryParse(value.trim());
+        return (n != null && n >= 1 && n <= 5) ? n : null;
+      }
+      return null;
+    }
+
+    final specialtyRaw = (m['specialty'] as String?)?.trim() ?? '';
+    final highestDegreeRaw = (m['highestDegree'] as String?)?.trim() ?? '';
+    final specialty = specialtyRaw.isNotEmpty ? specialtyRaw : highestDegreeRaw;
     final instituteName = (m['instituteName'] as String?) ?? '';
     final city = (m['city'] as String?) ?? '';
     final state = (m['state'] as String?) ?? '';
@@ -40,13 +58,13 @@ class AppointmentRepositoryBackend implements AppointmentRepository {
       name: name,
       specialty: specialty,
       photoUrl: (m['photoUrl'] as String?) ?? '',
-      rating: ((m['rating'] as num?) ?? 0).toDouble(),
       isAvailable: (m['isAvailable'] as bool?) ?? false,
       isOnline: (m['isOnline'] as bool?) ?? false,
       yearsOfExperience: ((m['yearsOfExperience'] as num?) ?? 0).toInt(),
       education: instituteName,
       location: location,
       consultationFee: ((m['consultationFee'] as num?) ?? 0).toInt(),
+      adminRating: parseRating(m['adminRating']),
     );
   }
 
@@ -60,6 +78,13 @@ class AppointmentRepositoryBackend implements AppointmentRepository {
         ? DateTime.tryParse(createdAtRaw)
         : createdAtRaw is DateTime
             ? createdAtRaw
+            : null;
+
+    final rescheduledAtRaw = m['rescheduledAt'];
+    final rescheduledAt = rescheduledAtRaw is String
+        ? DateTime.tryParse(rescheduledAtRaw)
+        : rescheduledAtRaw is DateTime
+            ? rescheduledAtRaw
             : null;
 
     /// AppointmentEntity.
@@ -76,11 +101,13 @@ class AppointmentRepositoryBackend implements AppointmentRepository {
       patientContactEmail: m['patientContactEmail'] as String?,
       patientContactPhone: m['patientContactPhone'] as String?,
       fee: ((m['fee'] as num?) ?? 0).toInt(),
-      status: (m['status'] as String?) ?? 'confirmed',
+      status: (m['status'] as String?) ?? 'pending',
       createdAt: createdAt ?? DateTime.now(),
       paymentMethod: m['paymentMethod'] as String?,
-      paymentStatus: (m['paymentStatus'] as String?) ?? 'paid',
+      paymentStatus: (m['paymentStatus'] as String?) ?? 'pending',
       transactionId: m['transactionId'] as String?,
+      rescheduleCount: ((m['rescheduleCount'] as num?) ?? 0).toInt(),
+      rescheduledAt: rescheduledAt,
     );
   }
 

@@ -34,6 +34,8 @@ class AppointmentModel extends AppointmentEntity {
     super.paymentMethod,
     super.paymentStatus,
     super.transactionId,
+    super.rescheduleCount,
+    super.rescheduledAt,
   });
 
   factory AppointmentModel.fromEntity(AppointmentEntity entity) {
@@ -54,6 +56,8 @@ class AppointmentModel extends AppointmentEntity {
       paymentMethod: entity.paymentMethod,
       paymentStatus: entity.paymentStatus,
       transactionId: entity.transactionId,
+      rescheduleCount: entity.rescheduleCount,
+      rescheduledAt: entity.rescheduledAt,
     );
   }
 
@@ -73,8 +77,12 @@ class AppointmentModel extends AppointmentEntity {
       status: json['status'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),
       paymentMethod: json['paymentMethod'] as String?,
-      paymentStatus: (json['paymentStatus'] as String?) ?? 'paid',
+      paymentStatus: (json['paymentStatus'] as String?) ?? 'pending',
       transactionId: json['transactionId'] as String?,
+      rescheduleCount: (json['rescheduleCount'] as num?)?.toInt() ?? 0,
+      rescheduledAt: (json['rescheduledAt'] as String?) == null
+          ? null
+          : DateTime.tryParse((json['rescheduledAt'] as String).toString()),
     );
   }
 
@@ -96,6 +104,8 @@ class AppointmentModel extends AppointmentEntity {
       'paymentMethod': paymentMethod,
       'paymentStatus': paymentStatus,
       'transactionId': transactionId,
+      'rescheduleCount': rescheduleCount,
+      'rescheduledAt': rescheduledAt?.toIso8601String(),
     };
   }
 
@@ -118,6 +128,8 @@ class AppointmentModel extends AppointmentEntity {
       paymentMethod: paymentMethod,
       paymentStatus: paymentStatus,
       transactionId: transactionId,
+      rescheduleCount: rescheduleCount,
+      rescheduledAt: rescheduledAt,
     );
   }
 }

@@ -50,7 +50,14 @@ class UserService {
     } on DioException catch (e) {
       String errorMessage = 'Failed to fetch user';
       if (e.response != null) {
-        errorMessage = e.response?.data['message'] ?? errorMessage;
+        final data = e.response?.data;
+        if (data is Map && data['message'] != null) {
+          errorMessage = data['message'].toString();
+        } else if (data is String && data.trim().isNotEmpty) {
+          errorMessage = data.trim();
+        } else if (e.response?.statusCode == 401) {
+          errorMessage = 'Unauthorized. Please login again.';
+        }
       } else if (e.message != null) {
         errorMessage = e.message!;
       }
@@ -144,7 +151,14 @@ class UserService {
     } on DioException catch (e) {
       String errorMessage = 'Failed to download file';
       if (e.response != null) {
-        errorMessage = e.response?.data['message'] ?? errorMessage;
+        final data = e.response?.data;
+        if (data is Map && data['message'] != null) {
+          errorMessage = data['message'].toString();
+        } else if (data is String && data.trim().isNotEmpty) {
+          errorMessage = data.trim();
+        } else if (e.response?.statusCode == 401) {
+          errorMessage = 'Unauthorized. Please login again.';
+        }
       } else if (e.message != null) {
         errorMessage = e.message!;
       }

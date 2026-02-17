@@ -534,18 +534,8 @@ class _PatientRegisterScreenState extends State<PatientRegisterScreen> {
               ),
             ),
             // Bottom button
-            Container(
+            Padding(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.shadow,
-                    blurRadius: 8,
-                    offset: const Offset(0, -2),
-                  ),
-                ],
-              ),
               child: SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(

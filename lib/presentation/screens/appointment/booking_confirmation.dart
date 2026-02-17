@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
-import 'package:tpex_healthcare/presentation/screens/home/home_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/common/bottom_nav_bar.dart';
 
 // BookingConfirmationScreen is shown after the app successfully books an appointment.
 //
@@ -275,7 +275,7 @@ class BookingConfirmationScreen extends StatelessWidget {
                       Navigator.pushAndRemoveUntil(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const HomeScreen(),
+                          builder: (_) => const BottomNavBar(initialIndex: 0),
                         ),
                         (route) => false,
                       );

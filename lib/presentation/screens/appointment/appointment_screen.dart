@@ -9,8 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
 import 'package:tpex_healthcare/presentation/widgets/primary_button.dart';
 import 'package:tpex_healthcare/presentation/widgets/slot_chip.dart';
-import 'package:tpex_healthcare/presentation/screens/appointment/booking_confirmation.dart';
-import 'package:tpex_healthcare/services/notification_service.dart';
+import 'package:tpex_healthcare/presentation/screens/appointment/confirm_booking_screen.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
 
 // AppointmentScreen is a complete booking flow for a single doctor.
@@ -19,8 +18,9 @@ import 'package:tpex_healthcare/services/appointment_service.dart';
 // 1) Select a date
 // 2) Load and select an available time slot
 // 3) (Optional) Toggle "booking for someone else" and enter family member details
-// 4) Choose a payment method (simulated)
-// 5) Book the appointment through AppointmentService
+// 4) Book the appointment
+// 5) Schedule a local reminder notification
+// 6) Navigate to BookingConfirmationScreen
 // 6) Schedule a local reminder notification
 // 7) Navigate to BookingConfirmationScreen
 class AppointmentScreen extends StatefulWidget {
@@ -43,12 +43,8 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
   DateTime? _selectedDate;
   String? _selectedTimeSlot;
 
-  // Backend API wrapper for fetching slots + booking appointment.
+  // Backend API wrapper for fetching slots.
   final AppointmentService _appointmentService = AppointmentService();
-
-  // Used to disable UI while payment/booking is in progress.
-  bool _isProcessingPayment = false;
-  String _selectedPaymentMethod = 'UPI';
 
   // Available slots loading state.
   bool _isFetchingSlots = false;
@@ -190,113 +186,17 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
       }
     }
 
-    final paymentMethod = await _showPaymentSheet();
-    if (paymentMethod == null) return;
-
-    setState(() {
-      _isProcessingPayment = true;
-      _selectedPaymentMethod = paymentMethod;
-    });
-
-    // Simulate payment processing.
-    await Future.delayed(const Duration(seconds: 2));
-
-    final transactionId = 'txn_${DateTime.now().millisecondsSinceEpoch}';
-
-    /// _confirmBooking.
-    await _confirmBooking(
-      paymentMethod: paymentMethod,
-      transactionId: transactionId,
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ConfirmBookingScreen(
+          doctor: widget.doctor,
+          selectedDate: _selectedDate!,
+          timeSlot: _selectedTimeSlot!,
+        ),
+      ),
     );
-
-    if (mounted) {
-      setState(() {
-        _isProcessingPayment = false;
-      });
-    }
-  }
-
-  /// _confirmBooking.
-  Future<void> _confirmBooking({
-    required String paymentMethod,
-    required String transactionId,
-  }) async {
-    try {
-      // Combine selected date + selected time slot into a DateTime.
-      // Slot string is assumed to be in format like "10:30 AM".
-      // We convert it to 24-hour time for DateTime.
-      final timeParts = _selectedTimeSlot!.split(' ');
-      final hourMinute = timeParts[0].split(':');
-      final hour = int.parse(hourMinute[0]);
-      final minute = int.parse(hourMinute[1]);
-      final isPM = timeParts[1] == 'PM' && hour != 12;
-      final is12AM = timeParts[1] == 'AM' && hour == 12;
-
-      int hour24 = hour;
-      if (isPM) {
-        hour24 = hour + 12;
-      } else if (is12AM) {
-        hour24 = 0;
-      }
-
-      final appointmentDateTime = DateTime(
-        _selectedDate!.year,
-        _selectedDate!.month,
-        _selectedDate!.day,
-        hour24,
-        minute,
-      );
-
-      final result = await _appointmentService.bookAppointment(
-        doctorId: widget.doctor.id,
-        dateTime: appointmentDateTime,
-        timeSlot: _selectedTimeSlot!,
-        fee: widget.doctor.consultationFee,
-        patientName: _bookingForSomeoneElse ? _familyNameController.text.trim() : 'Self',
-        patientRelation: _bookingForSomeoneElse ? 'family' : 'self',
-        patientGender: _bookingForSomeoneElse ? _familyGender : null,
-        patientAge: _bookingForSomeoneElse ? int.tryParse(_familyAgeController.text.trim()) : null,
-        paymentMethod: paymentMethod,
-        paymentStatus: 'paid',
-        transactionId: transactionId,
-      );
-
-      final appt = (result['appointment'] as Map?)?.cast<String, dynamic>();
-      final appointmentId = appt?['id']?.toString() ?? '';
-
-      // Schedule a local reminder so user is notified before appointment time.
-      await NotificationService.scheduleAppointmentReminder(
-        appointmentId: appointmentId,
-        doctorName: widget.doctor.name,
-        appointmentDateTime: appointmentDateTime,
-      );
-
-      // Navigate to confirmation screen.
-      if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => BookingConfirmationScreen(
-              doctor: widget.doctor,
-              dateTime: appointmentDateTime,
-              timeSlot: _selectedTimeSlot!,
-              fee: widget.doctor.consultationFee,
-              paymentMethod: paymentMethod,
-              transactionId: transactionId,
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to book appointment: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
   }
 
   @override
@@ -723,11 +623,10 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
                   : null,
             ),
             child: PrimaryButton(
-              label: widget.doctor.isOnline == false ? 'Offline' : 'Confirm & Pay',
-              isLoading: _isProcessingPayment,
+              label: widget.doctor.isOnline == false ? 'Offline' : 'Confirm Booking',
+              isLoading: false,
               onPressed: _selectedDate != null &&
                       _selectedTimeSlot != null &&
-                      !_isProcessingPayment &&
                       _isFamilyReady &&
                       widget.doctor.isOnline != false
                   ? _handleConfirmBooking
@@ -738,109 +637,5 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
       ),
     );
   }
-
-  /// _showPaymentSheet.
-  Future<String?> _showPaymentSheet() async {
-    final methods = [
-      'UPI',
-      'Credit/Debit Card',
-      'Net Banking',
-      'Wallet',
-    ];
-    String tempMethod = _selectedPaymentMethod;
-
-    return showModalBottomSheet<String>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      isScrollControlled: true,
-      builder: (context) {
-        /// Padding.
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-            top: 24,
-            left: 24,
-            right: 24,
-          ),
-          child: StatefulBuilder(
-            builder: (context, setModalState) {
-              // `StatefulBuilder` keeps the temporary selection state inside the
-              // bottom sheet without rebuilding the entire parent screen.
-              /// Column.
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[300],
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  /// SizedBox.
-                  const SizedBox(height: 16),
-                  /// Text.
-                  const Text(
-                    'Select Payment Method',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  /// SizedBox.
-                  const SizedBox(height: 20),
-                  ...methods.map(
-                    (method) => RadioListTile<String>(
-                      value: method,
-                      groupValue: tempMethod,
-                      title: Text(method),
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setModalState(() {
-                          tempMethod = value;
-                        });
-                      },
-                    ),
-                  ),
-                  /// SizedBox.
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        // Return the selected method to the caller.
-                        Navigator.pop(context, tempMethod);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        'Pay & Book',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
-                  ),
-                ],
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
 }
+

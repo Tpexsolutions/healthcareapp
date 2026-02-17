@@ -19,7 +19,6 @@
 
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/services/doctor_service.dart';
@@ -28,6 +27,13 @@ import 'package:tpex_healthcare/services/storage_service.dart';
 import 'package:tpex_healthcare/services/user_service.dart';
 import 'package:tpex_healthcare/presentation/screens/auth/login_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/profile/edit_profile_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/profile/session_timing_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/profile/appointment_fee_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/profile/help_support_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/profile/terms_conditions_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/settings/notification_settings_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/appointment/my_appointments_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/appointment/doctor_appointments_screen.dart';
 
 /// ProfileScreen.
 class ProfileScreen extends StatefulWidget {
@@ -48,13 +54,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   String _fullName = '';
   String _phone = '';
+  String _doctorSpecialty = '';
   String? _doctorApprovalStatus;
   bool? _doctorIsOnline;
   bool _isDoctorRole = false;
+  int _consultationFee = 0;
   bool _isLoading = true;
 
   Uint8List? _profilePhotoBytes;
-  bool _uploadingPhoto = false;
   bool _updatingOnlineStatus = false;
 
   @override
@@ -134,8 +141,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (doctor != null) {
           _fullName = (doctor['fullName'] ?? '').toString();
           _phone = (doctor['phone'] ?? '').toString();
+          _doctorSpecialty = (doctor['specialty'] ?? '').toString();
           _doctorApprovalStatus = (doctor['approvalStatus'] ?? '').toString();
           _doctorIsOnline = (doctor['isOnline'] as bool?) ?? false;
+          _consultationFee = ((doctor['consultationFee'] as num?) ?? 0).toInt();
         }
       } else {
         // Patients do not have approval status.
@@ -144,8 +153,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (patient != null) {
           _fullName = (patient['fullName'] ?? '').toString();
           _phone = (patient['phone'] ?? '').toString();
+          _doctorSpecialty = '';
           _doctorApprovalStatus = null;
           _doctorIsOnline = null;
+          _consultationFee = 0;
         }
       }
     } catch (_) {
@@ -156,73 +167,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _isLoading = false;
           _profilePhotoBytes = resolvedPhotoBytes;
         });
-      }
-    }
-  }
-
-  /// _pickAndUploadProfilePhoto.
-  Future<void> _pickAndUploadProfilePhoto() async {
-    // Allows selecting an image file from device and uploading it.
-    // After upload, we re-download bytes from backend when possible.
-    if (_uploadingPhoto) return;
-
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
-      withData: true,
-    );
-
-    if (result == null || result.files.isEmpty) return;
-
-    final file = result.files.single;
-    final bytes = file.bytes;
-    final fileName = (file.name).trim();
-
-    if (bytes == null || bytes.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        /// SnackBar.
-        const SnackBar(
-          content: Text('Unable to read selected image. Please try again.'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _uploadingPhoto = true);
-    try {
-      // Upload the selected bytes to the backend.
-      final res = await _userService.updateMyProfilePhoto(bytes: bytes, fileName: fileName);
-      final user = (res['user'] as Map?)?.cast<String, dynamic>();
-      final photo = (user?['profilePhoto'] as Map?)?.cast<String, dynamic>();
-      final fileId = (photo?['fileId'] ?? '').toString().trim();
-
-      Uint8List resolvedBytes = Uint8List.fromList(bytes);
-      if (fileId.isNotEmpty) {
-        // Prefer the backend version (it may process/resize images).
-        resolvedBytes = await _userService.downloadFileBytes(fileId);
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _profilePhotoBytes = resolvedBytes;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        /// SnackBar.
-        const SnackBar(content: Text('Profile photo updated'), backgroundColor: Colors.green),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _uploadingPhoto = false);
       }
     }
   }
@@ -240,7 +184,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// _openEditProfile.
   Future<void> _openEditProfile() async {
     // Opens the EditProfileScreen and refreshes this screen if saved.
-    final saved = await Navigator.push<bool>(
+    await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => EditProfileScreen(
@@ -250,110 +194,167 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
 
-    if (saved == true) {
-      /// _loadProfile.
-      await _loadProfile();
+    if (!mounted) return;
+    await _loadProfile();
+  }
+
+  Future<void> _openSessionTiming() async {
+    if (!_isDoctorRole) return;
+
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const SessionTimingScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+    await _loadProfile();
+  }
+
+  Future<void> _openAppointmentHistory() async {
+    if (_isDoctorRole) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const DoctorAppointmentsScreen(),
+        ),
+      );
+      return;
     }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const MyAppointmentsScreen(),
+      ),
+    );
+  }
+
+  Future<void> _openAppointmentFee() async {
+    if (!_isDoctorRole) return;
+
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AppointmentFeeScreen(initialFee: _consultationFee),
+      ),
+    );
+
+    if (!mounted) return;
+    await _loadProfile();
+  }
+
+  Future<void> _openHelpSupport() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const HelpSupportScreen(),
+      ),
+    );
+  }
+
+  Future<void> _openTermsConditions() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const TermsConditionsScreen(),
+      ),
+    );
   }
 
   /// _handleLogout.
   Future<void> _handleLogout() async {
     // Shows a confirmation bottom sheet, then clears local session and routes to login.
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
-      backgroundColor: Colors.transparent,
+      barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (context) {
         final theme = Theme.of(context);
-        /// Container.
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(28),
-              topRight: Radius.circular(28),
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Logout',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                ),
-                /// SizedBox.
-                const SizedBox(height: 12),
-                /// Divider.
-                const Divider(height: 1, color: AppColors.outline),
-                /// SizedBox.
-                const SizedBox(height: 18),
-                Text(
-                  'Are you sure you want to log out?',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                ),
-                /// SizedBox.
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 46,
-                        child: ElevatedButton(
-                          onPressed: () => Navigator.pop(context, false),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.neutralButton,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(22),
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 18),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox.shrink(),
+                  /// SizedBox.
+                  const SizedBox(height: 12),
+                  /// Divider.
+                  const SizedBox.shrink(),
+                  /// SizedBox.
+                  const SizedBox(height: 18),
+                  Text(
+                    'Are you sure you want to log out?',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                  /// SizedBox.
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: SizedBox(
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.neutralButton,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(22),
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            'Cancel',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            child: Text(
+                              'Cancel',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: SizedBox(
-                        height: 46,
-                        child: ElevatedButton(
-                          onPressed: () => Navigator.pop(context, true),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: theme.colorScheme.primary,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(22),
+                      /// SizedBox.
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 4,
+                        child: SizedBox(
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(22),
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            'Yes, Logout',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onPrimary,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            child: Text(
+                              'Yes, Logout',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -378,8 +379,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     // Compute UI-only values.
     final displayName = _fullName.trim();
-    final displayPhone = _formatPhone(_phone);
-    final theme = Theme.of(context);
 
     final statusRaw = (_doctorApprovalStatus ?? '').trim().toLowerCase();
     final isDoctor = _isDoctorRole;
@@ -424,44 +423,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       color: AppColors.textTertiary,
                                     ),
                             ),
-                            Positioned(
-                              right: 2,
-                              bottom: 2,
-                              child: Material(
-                                color: Colors.transparent,
-                                shape: const CircleBorder(),
-                                clipBehavior: Clip.antiAlias,
-                                child: InkWell(
-                                  // Edit icon triggers file picker + upload.
-                                  onTap: _pickAndUploadProfilePhoto,
-                                  customBorder: const CircleBorder(),
-                                  child: Container(
-                                    width: 38,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.primary,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Center(
-                                      child: _uploadingPhoto
-                                          ? const SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                              ),
-                                            )
-                                          : const Icon(
-                                              Icons.edit,
-                                              size: 18,
-                                              color: Colors.white,
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -474,15 +435,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               color: AppColors.textPrimary,
                             ),
                       ),
-                      /// SizedBox.
-                      const SizedBox(height: 6),
-                      Text(
-                        displayPhone,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                      ),
+                      if (isDoctor && _doctorSpecialty.trim().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _doctorSpecialty.trim(),
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ],
                       if (isDoctor) ...[
                         /// SizedBox.
                         const SizedBox(height: 10),
@@ -498,7 +460,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 border: Border.all(color: statusColor.withValues(alpha: 0.35)),
                               ),
                               child: Text(
-                                'Status: $statusLabel',
+                                statusLabel,
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                       color: statusColor,
                                       fontWeight: FontWeight.w700,
@@ -554,6 +516,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               /// Divider.
                               const Divider(height: 1, color: AppColors.outline),
+                              if (isDoctor) ...[
+                                _ProfileRow(
+                                  icon: Icons.schedule,
+                                  title: 'Session Timing',
+                                  onTap: _openSessionTiming,
+                                ),
+                                const Divider(height: 1, color: AppColors.outline),
+                                _ProfileRow(
+                                  icon: Icons.currency_rupee,
+                                  title: 'Appointment Fee',
+                                  onTap: _openAppointmentFee,
+                                ),
+                                const Divider(height: 1, color: AppColors.outline),
+                              ],
+                              _ProfileRow(
+                                icon: Icons.history,
+                                title: 'Appointment History',
+                                onTap: _openAppointmentHistory,
+                              ),
+                              /// Divider.
+                              const Divider(height: 1, color: AppColors.outline),
                               _ProfileRow(
                                 icon: Icons.favorite_border,
                                 title: 'Favorite',
@@ -564,28 +547,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               _ProfileRow(
                                 icon: Icons.notifications_none_outlined,
                                 title: 'Notifications',
-                                onTap: () {},
-                              ),
-                              /// Divider.
-                              const Divider(height: 1, color: AppColors.outline),
-                              _ProfileRow(
-                                icon: Icons.settings_outlined,
-                                title: 'Settings',
-                                onTap: () {},
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const NotificationSettingsScreen(),
+                                    ),
+                                  );
+                                },
                               ),
                               /// Divider.
                               const Divider(height: 1, color: AppColors.outline),
                               _ProfileRow(
                                 icon: Icons.help_outline,
                                 title: 'Help and Support',
-                                onTap: () {},
+                                onTap: _openHelpSupport,
                               ),
                               /// Divider.
                               const Divider(height: 1, color: AppColors.outline),
                               _ProfileRow(
                                 icon: Icons.description_outlined,
                                 title: 'Terms and Conditions',
-                                onTap: () {},
+                                onTap: _openTermsConditions,
                               ),
                               /// Divider.
                               const Divider(height: 1, color: AppColors.outline),

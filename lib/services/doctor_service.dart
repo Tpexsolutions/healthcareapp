@@ -1,6 +1,8 @@
 /// lib\services\doctor_service.dart
 ///
 /// Auto-generated documentation comments.
+library doctor_service;
+
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:http_parser/http_parser.dart';
@@ -19,6 +21,60 @@ class DoctorService {
   static Stream<void> get doctorStatusChanged =>
       _doctorStatusChangedController.stream;
 
+  static void notifyDoctorStatusChanged() {
+    _doctorStatusChangedController.add(null);
+  }
+
+  Future<Map<String, dynamic>> rateDoctor({
+    required String doctorId,
+    required int rating,
+  }) async {
+    try {
+      final token = await StorageService.getAuthToken();
+      if (token == null || token.trim().isEmpty) {
+        throw Exception('Unauthorized. Please login again.');
+      }
+
+      final id = doctorId.trim();
+      if (id.isEmpty) {
+        throw Exception('Doctor id is required');
+      }
+
+      if (rating < 1 || rating > 5) {
+        throw Exception('Rating must be between 1 and 5');
+      }
+
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.doctorRating(id),
+        data: {'rating': rating},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+
+      throw Exception(response.data['message'] ?? 'Failed to submit rating');
+    } on DioException catch (e) {
+      String errorMessage = 'Failed to submit rating';
+      if (e.response != null) {
+        final data = e.response?.data;
+        if (data is Map && data['message'] != null) {
+          errorMessage = data['message'].toString();
+        } else if (data is String && data.trim().isNotEmpty) {
+          errorMessage = data.trim();
+        } else {
+          errorMessage = errorMessage;
+        }
+      } else if (e.message != null) {
+        errorMessage = e.message!;
+      }
+      throw Exception(errorMessage);
+    } catch (e) {
+      throw Exception(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   /// getDoctors.
   Future<List<DoctorEntity>> getDoctors() async {
     try {
@@ -29,8 +85,45 @@ class DoctorService {
         return rawDoctors.map((raw) {
           final m = (raw as Map).cast<String, dynamic>();
 
+          int? parseRating(dynamic value) {
+            if (value == null) return null;
+            if (value is num) {
+              final n = value.toInt();
+              return (n >= 1 && n <= 5) ? n : null;
+            }
+            if (value is String) {
+              final n = int.tryParse(value.trim());
+              return (n != null && n >= 1 && n <= 5) ? n : null;
+            }
+            return null;
+          }
+
+          double? parseAvgRating(dynamic value) {
+            if (value == null) return null;
+            if (value is num) {
+              final n = value.toDouble();
+              if (n >= 0 && n <= 5) return n;
+              return null;
+            }
+            if (value is String) {
+              final n = double.tryParse(value.trim());
+              if (n != null && n >= 0 && n <= 5) return n;
+              return null;
+            }
+            return null;
+          }
+
+          int? parseCount(dynamic value) {
+            if (value == null) return null;
+            if (value is num) return value.toInt();
+            if (value is String) return int.tryParse(value.trim());
+            return null;
+          }
+
           final name = (m['fullName'] as String?) ?? '';
-          final specialty = (m['highestDegree'] as String?) ?? '';
+          final specialtyRaw = (m['specialty'] as String?)?.trim() ?? '';
+          final highestDegreeRaw = (m['highestDegree'] as String?)?.trim() ?? '';
+          final specialty = specialtyRaw.isNotEmpty ? specialtyRaw : highestDegreeRaw;
           final instituteName = (m['instituteName'] as String?) ?? '';
           final city = (m['city'] as String?) ?? '';
           final state = (m['state'] as String?) ?? '';
@@ -42,13 +135,15 @@ class DoctorService {
             name: name,
             specialty: specialty,
             photoUrl: (m['photoUrl'] as String?) ?? '',
-            rating: ((m['rating'] as num?) ?? 0).toDouble(),
             isAvailable: (m['isAvailable'] as bool?) ?? false,
             isOnline: (m['isOnline'] as bool?) ?? false,
             yearsOfExperience: ((m['yearsOfExperience'] as num?) ?? 0).toInt(),
             education: instituteName,
             location: location,
             consultationFee: ((m['consultationFee'] as num?) ?? 0).toInt(),
+            adminRating: parseRating(m['adminRating']),
+            averageRating: parseAvgRating(m['averageRating']),
+            ratingCount: parseCount(m['ratingCount']),
           );
         }).toList(growable: false);
       }
@@ -57,6 +152,61 @@ class DoctorService {
       throw Exception(response.data['message'] ?? 'Failed to fetch doctors');
     } on DioException catch (e) {
       String errorMessage = 'Failed to fetch doctors';
+      if (e.response != null) {
+        errorMessage = e.response?.data['message'] ?? errorMessage;
+      } else if (e.message != null) {
+        errorMessage = e.message!;
+      }
+      /// Exception.
+      throw Exception(errorMessage);
+    } catch (e) {
+      /// Exception.
+      throw Exception(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<DoctorEntity?> getDoctorById(String doctorId) async {
+    final id = doctorId.trim();
+    if (id.isEmpty) return null;
+    final doctors = await getDoctors();
+    for (final d in doctors) {
+      if (d.id.trim() == id) return d;
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> updateMyConsultationFee({
+    required int consultationFee,
+  }) async {
+    try {
+      final token = await StorageService.getAuthToken();
+      if (token == null || token.trim().isEmpty) {
+        /// Exception.
+        throw Exception('Unauthorized. Please login again.');
+      }
+
+      final response = await _apiClient.dio.put(
+        ApiEndpoints.doctorConsultationFee,
+        data: {
+          'consultationFee': consultationFee,
+        },
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $token',
+          },
+        ),
+      );
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        final out = Map<String, dynamic>.from(response.data as Map);
+        _doctorStatusChangedController.add(null);
+        return out;
+      }
+
+      /// Exception.
+      throw Exception(response.data['message'] ?? 'Failed to update consultation fee');
+    } on DioException catch (e) {
+      String errorMessage = 'Failed to update consultation fee';
       if (e.response != null) {
         errorMessage = e.response?.data['message'] ?? errorMessage;
       } else if (e.message != null) {
@@ -245,6 +395,7 @@ class DoctorService {
   Future<Map<String, dynamic>> updateMyDoctorProfile({
     required String fullName,
     required String phone,
+    required String specialty,
     required String highestDegree,
     required String instituteName,
     required int yearOfPassing,
@@ -279,6 +430,7 @@ class DoctorService {
         data: {
           'fullName': fullName,
           'phone': phone,
+          'specialty': specialty,
           'highestDegree': highestDegree,
           'instituteName': instituteName,
           'yearOfPassing': yearOfPassing,
@@ -309,7 +461,9 @@ class DoctorService {
       );
 
       if (response.statusCode == 200 && response.data['success'] == true) {
-        return Map<String, dynamic>.from(response.data as Map);
+        final out = Map<String, dynamic>.from(response.data as Map);
+        _doctorStatusChangedController.add(null);
+        return out;
       }
 
       /// Exception.

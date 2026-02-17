@@ -38,6 +38,8 @@ class AppointmentRepositoryImpl implements AppointmentRepository {
     String patientRelation = 'self',
     String? patientGender,
     int? patientAge,
+    String? patientContactEmail,
+    String? patientContactPhone,
   }) async {
     // In local mode we generate an ID and save directly to Hive.
     final id = 'appt_${DateTime.now().millisecondsSinceEpoch}';
@@ -98,11 +100,18 @@ class AppointmentRepositoryImpl implements AppointmentRepository {
       throw Exception('Appointment not found');
     }
 
+    if (existing.rescheduleCount >= 1) {
+      /// Exception.
+      throw Exception('Appointment can only be rescheduled once');
+    }
+
     await _localDataSource.saveAppointment(
       existing.copyWith(
         dateTime: newDate,
         timeSlot: newTimeSlot,
         status: 'confirmed',
+        rescheduleCount: existing.rescheduleCount + 1,
+        rescheduledAt: DateTime.now(),
       ),
     );
   }

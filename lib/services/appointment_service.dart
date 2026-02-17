@@ -1,6 +1,7 @@
 /// lib\services\appointment_service.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:tpex_healthcare/core/constants/api_endpoints.dart';
@@ -10,6 +11,53 @@ import 'package:tpex_healthcare/services/storage_service.dart';
 /// AppointmentService.
 class AppointmentService {
   final ApiClient _apiClient = ApiClient();
+
+  static final StreamController<void> _appointmentsChangedController =
+      StreamController<void>.broadcast();
+
+  static Stream<void> get appointmentsChanged =>
+      _appointmentsChangedController.stream;
+
+  static void notifyAppointmentsChanged() {
+    _appointmentsChangedController.add(null);
+  }
+
+  /// getAppointmentById.
+  Future<Map<String, dynamic>> getAppointmentById({
+    required String appointmentId,
+  }) async {
+    try {
+      final token = await StorageService.getAuthToken();
+      if (token == null || token.trim().isEmpty) {
+        throw Exception('Unauthorized. Please login again.');
+      }
+
+      final response = await _apiClient.dio.get(
+        ApiEndpoints.appointmentById(appointmentId),
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $token',
+          },
+        ),
+      );
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+
+      throw Exception(response.data['message'] ?? 'Failed to load appointment');
+    } on DioException catch (e) {
+      String errorMessage = 'Failed to load appointment';
+      if (e.response != null) {
+        errorMessage = e.response?.data['message'] ?? errorMessage;
+      } else if (e.message != null) {
+        errorMessage = e.message!;
+      }
+      throw Exception(errorMessage);
+    } catch (e) {
+      throw Exception(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
 
   /// getAvailableSlots.
   Future<Map<String, dynamic>> getAvailableSlots({
@@ -61,7 +109,7 @@ class AppointmentService {
     String? patientContactEmail,
     String? patientContactPhone,
     String? notes,
-    String paymentStatus = 'paid',
+    String paymentStatus = 'pending',
     String? paymentMethod,
     String? transactionId,
   }) async {
@@ -78,7 +126,6 @@ class AppointmentService {
           'doctorId': doctorId,
           'dateTime': dateTime.toIso8601String(),
           'timeSlot': timeSlot,
-          'fee': fee,
           'consultationType': consultationType,
           'patientName': patientName,
           'patientRelation': patientRelation,
@@ -88,8 +135,6 @@ class AppointmentService {
           'patientContactPhone': patientContactPhone,
           'notes': notes,
           'paymentStatus': paymentStatus,
-          'paymentMethod': paymentMethod,
-          'transactionId': transactionId,
         },
         options: Options(
           headers: {
@@ -99,6 +144,7 @@ class AppointmentService {
       );
 
       if (response.statusCode == 201 && response.data['success'] == true) {
+        _appointmentsChangedController.add(null);
         return Map<String, dynamic>.from(response.data as Map);
       }
 
@@ -344,6 +390,7 @@ class AppointmentService {
       );
 
       if (response.statusCode == 200 && response.data['success'] == true) {
+        _appointmentsChangedController.add(null);
         return;
       }
 
@@ -391,6 +438,7 @@ class AppointmentService {
       );
 
       if (response.statusCode == 200 && response.data['success'] == true) {
+        _appointmentsChangedController.add(null);
         return;
       }
 

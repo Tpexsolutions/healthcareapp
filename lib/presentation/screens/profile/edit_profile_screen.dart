@@ -17,9 +17,20 @@ import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/core/constants/doctor_specialties.dart';
 import 'package:tpex_healthcare/services/doctor_service.dart';
 import 'package:tpex_healthcare/services/patient_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
+import 'package:tpex_healthcare/services/user_service.dart';
+
+class _NoScrollbarScrollBehavior extends MaterialScrollBehavior {
+  const _NoScrollbarScrollBehavior();
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    return child;
+  }
+}
 
 /// EditProfileScreen.
 class EditProfileScreen extends StatefulWidget {
@@ -44,6 +55,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   // Form key used for validation.
   final _formKey = GlobalKey<FormState>();
 
+  Uint8List? _profilePhotoBytes;
+  bool _uploadingPhoto = false;
+
   // Common controllers (used for both doctor and patient roles).
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -58,6 +72,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _highestDegreeController = TextEditingController();
   final _instituteNameController = TextEditingController();
   final _yearOfPassingController = TextEditingController();
+
+  String? _selectedSpecialty;
 
   // Doctor-only: clinic address.
   final _clinicAddressController = TextEditingController();
@@ -103,6 +119,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   final PatientService _patientService = PatientService();
   final DoctorService _doctorService = DoctorService();
+  final UserService _userService = UserService();
 
   bool _saving = false;
   bool _loading = true;
@@ -202,20 +219,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _dob = picked);
   }
 
-  /// _pickTime.
-  Future<void> _pickTime({
-    required TimeOfDay? current,
-    required ValueChanged<TimeOfDay> onSelected,
-  }) async {
-    // Doctor-only: time picker for session start/end times.
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: current ?? const TimeOfDay(hour: 9, minute: 0),
-    );
-    if (picked == null) return;
-    onSelected(picked);
-  }
-
   /// _pickRegistrationCertificatePdf.
   Future<void> _pickRegistrationCertificatePdf() async {
     // Doctor-only: selects a PDF to upload as registration certificate.
@@ -305,12 +308,87 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     onPicked(bytes, name);
   }
 
+  Future<void> _pickAndUploadProfilePhoto() async {
+    if (_uploadingPhoto) return;
+
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+      withData: true,
+    );
+
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.single;
+    final bytes = file.bytes;
+    final fileName = (file.name).trim();
+
+    if (bytes == null || bytes.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to read selected image. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _uploadingPhoto = true);
+    try {
+      final res = await _userService.updateMyProfilePhoto(bytes: bytes, fileName: fileName);
+      final user = (res['user'] as Map?)?.cast<String, dynamic>();
+      final photo = (user?['profilePhoto'] as Map?)?.cast<String, dynamic>();
+      final fileId = (photo?['fileId'] ?? '').toString().trim();
+
+      Uint8List resolvedBytes = Uint8List.fromList(bytes);
+      if (fileId.isNotEmpty) {
+        resolvedBytes = await _userService.downloadFileBytes(fileId);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _profilePhotoBytes = resolvedBytes;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile photo updated'), backgroundColor: Colors.green),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingPhoto = false);
+      }
+    }
+  }
+
   /// _loadProfile.
   Future<void> _loadProfile() async {
     // Loads current profile from backend and fills the text controllers.
     //
     // We detect the role from local storage and call the matching service.
+    Uint8List? resolvedPhotoBytes;
+
     try {
+
+      try {
+        final resUser = await _userService.getMyUser();
+        final user = (resUser['user'] as Map?)?.cast<String, dynamic>();
+        final photo = (user?['profilePhoto'] as Map?)?.cast<String, dynamic>();
+        final fileId = (photo?['fileId'] ?? '').toString().trim();
+        if (fileId.isNotEmpty) {
+          resolvedPhotoBytes = await _userService.downloadFileBytes(fileId);
+        }
+      } catch (_) {
+        // Ignore.
+      }
+
       final role = await StorageService.getUserRole();
       final effectiveRole = (role == 'doctor') ? 'doctor' : 'patient';
       _role = effectiveRole;
@@ -328,6 +406,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _fullNameController.text = (doctor['fullName'] ?? '').toString();
         _phoneController.text = _normalizePhone((doctor['phone'] ?? '').toString());
         _emailController.text = (doctor['email'] ?? '').toString();
+
+        final specialty = (doctor['specialty'] ?? '').toString().trim();
+        _selectedSpecialty = specialty.isEmpty ? null : specialty;
 
         _highestDegreeController.text = (qualification['highestDegree'] ?? '').toString();
         _instituteNameController.text = (qualification['instituteName'] ?? '').toString();
@@ -384,7 +465,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
     } finally {
       if (mounted) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _profilePhotoBytes = resolvedPhotoBytes;
+        });
       }
     }
   }
@@ -412,28 +496,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         final registrationYear = int.tryParse(_registrationYearController.text.trim());
         final totalExperience = int.tryParse(_totalExperienceController.text.trim());
 
+        final specialty = (_selectedSpecialty ?? '').trim();
+        if (specialty.isEmpty) {
+          throw Exception('Please select specialization');
+        }
+
         if (yearOfPassing == null || registrationYear == null || totalExperience == null) {
           /// Exception.
           throw Exception('Please enter valid numeric values');
-        }
-
-        if (_sessionOneEnabled && (_sessionOneFrom == null || _sessionOneTo == null)) {
-          /// Exception.
-          throw Exception('Please select morning session times');
-        }
-        if (_sessionTwoEnabled && (_sessionTwoFrom == null || _sessionTwoTo == null)) {
-          /// Exception.
-          throw Exception('Please select evening session times');
-        }
-        if (!_sessionOneEnabled && !_sessionTwoEnabled) {
-          /// Exception.
-          throw Exception('At least one session must be enabled');
         }
 
         await _doctorService.updateMyDoctorProfile(
           // Main doctor fields.
           fullName: fullName,
           phone: phone,
+          specialty: specialty,
           highestDegree: _highestDegreeController.text.trim(),
           instituteName: _instituteNameController.text.trim(),
           yearOfPassing: yearOfPassing,
@@ -557,11 +634,70 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             child: Column(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
+                  child: ScrollConfiguration(
+                    behavior: const _NoScrollbarScrollBehavior(),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
                         /// SizedBox.
                         const SizedBox(height: 10),
+                        Center(
+                          child: Stack(
+                            children: [
+                              CircleAvatar(
+                                radius: 72,
+                                backgroundColor: AppColors.surfaceVariant,
+                                backgroundImage:
+                                    _profilePhotoBytes == null ? null : MemoryImage(_profilePhotoBytes!),
+                                child: _profilePhotoBytes != null
+                                    ? null
+                                    : Icon(
+                                        Icons.person,
+                                        size: 56,
+                                        color: AppColors.textTertiary,
+                                      ),
+                              ),
+                              Positioned(
+                                right: 2,
+                                bottom: 2,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  shape: const CircleBorder(),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: _pickAndUploadProfilePhoto,
+                                    customBorder: const CircleBorder(),
+                                    child: Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.primary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Center(
+                                        child: _uploadingPhoto
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.edit,
+                                                size: 18,
+                                                color: Colors.white,
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 18),
                         // Common fields (name, phone, email).
                         TextFormField(
                           controller: _fullNameController,
@@ -745,6 +881,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             },
                           ),
                           /// SizedBox.
+                          const SizedBox(height: 14),
+                          DropdownButtonFormField<String>(
+                            value: _selectedSpecialty,
+                            decoration: InputDecoration(
+                              labelText: 'Specialization',
+                              labelStyle: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(color: AppColors.outline),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: theme.colorScheme.primary),
+                              ),
+                            ),
+                            items: kDoctorSpecialties
+                                .map(
+                                  (s) => DropdownMenuItem<String>(
+                                    value: s,
+                                    child: Text(s),
+                                  ),
+                                )
+                                .toList(growable: false),
+                            onChanged: (v) => setState(() => _selectedSpecialty = v),
+                            validator: (value) {
+                              final v = (value ?? '').trim();
+                              if (v.isEmpty) return 'Required';
+                              return null;
+                            },
+                          ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _instituteNameController,
@@ -982,36 +1149,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ),
                           ),
                           /// SizedBox.
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 46,
-                            child: OutlinedButton(
-                              // When locked, the change button is disabled.
-                              onPressed: aadharFrontLocked
-                                  ? null
-                                  : () => _pickIdentityDoc(
-                                        onPicked: (bytes, name) {
-                                          setState(() {
-                                            _newAadharFrontBytes = bytes;
-                                            _newAadharFrontFileName = name;
-                                            _aadharFrontFileNameController.text = name;
-                                          });
-                                        },
-                                      ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: theme.colorScheme.primary),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              ),
-                              child: Text(
-                                'Change Aadhar Front',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
+                          const SizedBox(height: 0),
+                          const SizedBox.shrink(),
                           /// SizedBox.
                           const SizedBox(height: 14),
                           TextFormField(
@@ -1028,36 +1167,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ),
                           ),
                           /// SizedBox.
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 46,
-                            child: OutlinedButton(
-                              // When locked, the change button is disabled.
-                              onPressed: aadharBackLocked
-                                  ? null
-                                  : () => _pickIdentityDoc(
-                                        onPicked: (bytes, name) {
-                                          setState(() {
-                                            _newAadharBackBytes = bytes;
-                                            _newAadharBackFileName = name;
-                                            _aadharBackFileNameController.text = name;
-                                          });
-                                        },
-                                      ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: theme.colorScheme.primary),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              ),
-                              child: Text(
-                                'Change Aadhar Back',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
+                          const SizedBox(height: 0),
+                          const SizedBox.shrink(),
                           /// SizedBox.
                           const SizedBox(height: 14),
                           TextFormField(
@@ -1074,36 +1185,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ),
                           ),
                           /// SizedBox.
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 46,
-                            child: OutlinedButton(
-                              // When locked, the change button is disabled.
-                              onPressed: secondaryIdLocked
-                                  ? null
-                                  : () => _pickIdentityDoc(
-                                        onPicked: (bytes, name) {
-                                          setState(() {
-                                            _newSecondaryIdBytes = bytes;
-                                            _newSecondaryIdFileName = name;
-                                            _secondaryIdFileNameController.text = name;
-                                          });
-                                        },
-                                      ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: theme.colorScheme.primary),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              ),
-                              child: Text(
-                                'Change Secondary ID',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
+                          const SizedBox(height: 0),
+                          const SizedBox.shrink(),
                           /// SizedBox.
                           const SizedBox(height: 14),
                           TextFormField(
@@ -1220,254 +1303,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ),
                           ),
                           /// SizedBox.
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 46,
-                            child: OutlinedButton(
-                              // When locked, the change button is disabled.
-                              onPressed: registrationCertLocked ? null : _pickRegistrationCertificatePdf,
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: theme.colorScheme.primary),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              ),
-                              child: Text(
-                                'Change Registration Certificate ',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          /// SizedBox.
-                          const SizedBox(height: 18),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SwitchListTile.adaptive(
-                                  value: _sessionOneEnabled,
-                                  onChanged: (v) => setState(() => _sessionOneEnabled = v),
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    'Morning Session',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          /// SizedBox.
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  // Start time for morning session.
-                                  onTap: _sessionOneEnabled
-                                      ? () => _pickTime(
-                                            current: _sessionOneFrom,
-                                            onSelected: (t) => setState(() => _sessionOneFrom = t),
-                                          )
-                                      : null,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    height: 48,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                                    decoration: BoxDecoration(
-                                      color: _sessionOneEnabled ? Colors.white : AppColors.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: _sessionOneEnabled ? theme.colorScheme.primary : AppColors.outline,
-                                        width: _sessionOneEnabled ? 1.5 : 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            _sessionOneFrom == null ? '--:--' : _sessionOneFrom!.format(context),
-                                            style: theme.textTheme.bodyLarge?.copyWith(
-                                              color: _sessionOneEnabled ? AppColors.textPrimary : AppColors.textTertiary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.access_time,
-                                          size: 18,
-                                          color: _sessionOneEnabled ? theme.colorScheme.primary : AppColors.textTertiary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              /// SizedBox.
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: InkWell(
-                                  // End time for morning session.
-                                  onTap: _sessionOneEnabled
-                                      ? () => _pickTime(
-                                            current: _sessionOneTo,
-                                            onSelected: (t) => setState(() => _sessionOneTo = t),
-                                          )
-                                      : null,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    height: 48,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                                    decoration: BoxDecoration(
-                                      color: _sessionOneEnabled ? Colors.white : AppColors.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: _sessionOneEnabled ? theme.colorScheme.primary : AppColors.outline,
-                                        width: _sessionOneEnabled ? 1.5 : 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            _sessionOneTo == null ? '--:--' : _sessionOneTo!.format(context),
-                                            style: theme.textTheme.bodyLarge?.copyWith(
-                                              color: _sessionOneEnabled ? AppColors.textPrimary : AppColors.textTertiary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.access_time,
-                                          size: 18,
-                                          color: _sessionOneEnabled ? theme.colorScheme.primary : AppColors.textTertiary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          /// SizedBox.
-                          const SizedBox(height: 18),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SwitchListTile.adaptive(
-                                  value: _sessionTwoEnabled,
-                                  onChanged: (v) => setState(() => _sessionTwoEnabled = v),
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    'Evening Session',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          /// SizedBox.
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  // Start time for evening session.
-                                  onTap: _sessionTwoEnabled
-                                      ? () => _pickTime(
-                                            current: _sessionTwoFrom,
-                                            onSelected: (t) => setState(() => _sessionTwoFrom = t),
-                                          )
-                                      : null,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    height: 48,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                                    decoration: BoxDecoration(
-                                      color: _sessionTwoEnabled ? Colors.white : AppColors.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: _sessionTwoEnabled ? theme.colorScheme.primary : AppColors.outline,
-                                        width: _sessionTwoEnabled ? 1.5 : 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            _sessionTwoFrom == null ? '--:--' : _sessionTwoFrom!.format(context),
-                                            style: theme.textTheme.bodyLarge?.copyWith(
-                                              color: _sessionTwoEnabled ? AppColors.textPrimary : AppColors.textTertiary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.access_time,
-                                          size: 18,
-                                          color: _sessionTwoEnabled ? theme.colorScheme.primary : AppColors.textTertiary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              /// SizedBox.
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: InkWell(
-                                  // End time for evening session.
-                                  onTap: _sessionTwoEnabled
-                                      ? () => _pickTime(
-                                            current: _sessionTwoTo,
-                                            onSelected: (t) => setState(() => _sessionTwoTo = t),
-                                          )
-                                      : null,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    height: 48,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                                    decoration: BoxDecoration(
-                                      color: _sessionTwoEnabled ? Colors.white : AppColors.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: _sessionTwoEnabled ? theme.colorScheme.primary : AppColors.outline,
-                                        width: _sessionTwoEnabled ? 1.5 : 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            _sessionTwoTo == null ? '--:--' : _sessionTwoTo!.format(context),
-                                            style: theme.textTheme.bodyLarge?.copyWith(
-                                              color: _sessionTwoEnabled ? AppColors.textPrimary : AppColors.textTertiary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.access_time,
-                                          size: 18,
-                                          color: _sessionTwoEnabled ? theme.colorScheme.primary : AppColors.textTertiary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                          const SizedBox(height: 0),
+                          // When locked, the change button is disabled.
+                          const SizedBox.shrink(),
                         ],
                         /// SizedBox.
                         const SizedBox(height: 20),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

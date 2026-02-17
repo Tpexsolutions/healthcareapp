@@ -3,6 +3,8 @@
 /// Auto-generated documentation comments.
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/core/constants/api_endpoints.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 import 'package:tpex_healthcare/services/admin_service.dart';
 import 'package:tpex_healthcare/services/file_download_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
@@ -104,7 +106,16 @@ class _AdminDoctorApprovalDetailScreenState extends State<AdminDoctorApprovalDet
     if (fileId.trim().isEmpty) return;
 
     try {
-      await _fileDownloadService.download(fileId: fileId, fileName: filename);
+      final savedTo = await _fileDownloadService.download(fileId: fileId, fileName: filename);
+      if (!mounted) return;
+
+      final msg = (savedTo == null || savedTo.trim().isEmpty)
+          ? 'Download cancelled'
+          : 'Saved: $savedTo';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -163,27 +174,31 @@ class _AdminDoctorApprovalDetailScreenState extends State<AdminDoctorApprovalDet
 
     if (_loading) {
       /// Scaffold.
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return AdminGuard(
+        child: const Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
     }
 
     if (_error != null) {
       /// Scaffold.
-      return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Doctor Details',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      return AdminGuard(
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Doctor Details',
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
-              ),
-              Expanded(child: Center(child: Text(_error!))),
-            ],
+                Expanded(child: Center(child: Text(_error!))),
+              ],
+            ),
           ),
         ),
       );
@@ -206,117 +221,114 @@ class _AdminDoctorApprovalDetailScreenState extends State<AdminDoctorApprovalDet
     final regCert = _docRefFrom(experience['doctorRegistrationCertificate']);
 
     /// Scaffold.
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Doctor Details',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+    return AdminGuard(
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Doctor Details',
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Center(
-                      child: _DoctorAvatar(url: photoUrl, token: _token),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 12),
-                    _kv('Status', approvalStatus),
-                    /// Divider.
-                    const Divider(height: 24),
-                    // Basic contact details.
-                    _kv('Full Name', (d['fullName'] ?? '').toString()),
-                    _kv('Email', (d['email'] ?? '').toString()),
-                    _kv('Phone', (d['phone'] ?? '').toString()),
-                    /// Divider.
-                    const Divider(height: 24),
-                    // Qualification details.
-                    _kv('Highest Degree', (qualification['highestDegree'] ?? '').toString()),
-                    _kv('Institute', (qualification['instituteName'] ?? '').toString()),
-                    _kv('Year Of Passing', (qualification['yearOfPassing'] ?? '').toString()),
-                    /// Divider.
-                    const Divider(height: 24),
-                    // Clinic address.
-                    _kv('Clinic Address', (clinic['clinicAddress'] ?? '').toString()),
-                    _kv('City', (clinic['city'] ?? '').toString()),
-                    _kv('State', (clinic['state'] ?? '').toString()),
-                    _kv('Pin Code', (clinic['pinCode'] ?? '').toString()),
-                    /// Divider.
-                    const Divider(height: 24),
-                    // Identity details + document download buttons.
-                    _kv('Aadhar Number', (identity['aadharNumber'] ?? '').toString()),
-                    _kv('Secondary ID Type', (identity['secondaryIdType'] ?? '').toString()),
-                    _kv('Secondary ID Number', (identity['secondaryIdNumber'] ?? '').toString()),
-                    /// SizedBox.
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: () => _downloadDoc(docRef: aadharFront, fallbackName: 'aadhar-front.pdf'),
-                      child: const Text('Download Aadhar Front'),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: () => _downloadDoc(docRef: aadharBack, fallbackName: 'aadhar-back.pdf'),
-                      child: const Text('Download Aadhar Back'),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: () => _downloadDoc(docRef: secondaryId, fallbackName: 'secondary-id.pdf'),
-                      child: const Text('Download Secondary ID'),
-                    ),
-                    /// Divider.
-                    const Divider(height: 24),
-                    // Registration/experience details + certificate download.
-                    _kv('Council Name', (experience['councilName'] ?? '').toString()),
-                    _kv('Registration Number', (experience['registrationNumber'] ?? '').toString()),
-                    _kv('Registration Year', (experience['registrationYear'] ?? '').toString()),
-                    _kv('Total Experience', (experience['totalExperience'] ?? '').toString()),
-                    /// SizedBox.
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: () => _downloadDoc(
-                        docRef: regCert,
-                        fallbackName: 'registration-certificate.pdf',
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Center(
+                        child: _DoctorAvatar(url: photoUrl, token: _token),
                       ),
-                      child: const Text('Download Registration Certificate'),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 24),
-                    // Only show approval button for doctors that are not already approved.
-                    if (approvalStatus != 'approved')
-                      SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: _approving ? null : _approve,
-                          child: _approving
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text('Approve / Verify'),
+                      /// SizedBox.
+                      _kv('Status', approvalStatus),
+                      _kv('Full Name', (d['fullName'] ?? '').toString()),
+                      _kv('Email', (d['email'] ?? '').toString()),
+                      _kv('Phone', (d['phone'] ?? '').toString()),
+                      _kv('Specialization', (d['specialty'] ?? '').toString()),
+                      /// Divider.
+                      const Divider(height: 24),
+                      _kv('Highest Degree', (qualification['highestDegree'] ?? '').toString()),
+                      _kv('Institute', (qualification['instituteName'] ?? '').toString()),
+                      _kv('Year Of Passing', (qualification['yearOfPassing'] ?? '').toString()),
+                      /// Divider.
+                      const Divider(height: 24),
+                      _kv('Clinic Address', (clinic['clinicAddress'] ?? '').toString()),
+                      _kv('City', (clinic['city'] ?? '').toString()),
+                      _kv('State', (clinic['state'] ?? '').toString()),
+                      _kv('Pin Code', (clinic['pinCode'] ?? '').toString()),
+                      /// Divider.
+                      const Divider(height: 24),
+                      // Identity details + document download buttons.
+                      _kv('Aadhar Number', (identity['aadharNumber'] ?? '').toString()),
+                      _kv('Secondary ID Type', (identity['secondaryIdType'] ?? '').toString()),
+                      _kv('Secondary ID Number', (identity['secondaryIdNumber'] ?? '').toString()),
+                      /// SizedBox.
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () => _downloadDoc(docRef: aadharFront, fallbackName: 'aadhar-front.pdf'),
+                        child: const Text('Download Aadhar Front'),
+                      ),
+                      /// SizedBox.
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        onPressed: () => _downloadDoc(docRef: aadharBack, fallbackName: 'aadhar-back.pdf'),
+                        child: const Text('Download Aadhar Back'),
+                      ),
+                      /// SizedBox.
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        onPressed: () => _downloadDoc(docRef: secondaryId, fallbackName: 'secondary-id.pdf'),
+                        child: const Text('Download Secondary ID'),
+                      ),
+                      /// Divider.
+                      const Divider(height: 24),
+                      // Registration/experience details + certificate download.
+                      _kv('Council Name', (experience['councilName'] ?? '').toString()),
+                      _kv('Registration Number', (experience['registrationNumber'] ?? '').toString()),
+                      _kv('Registration Year', (experience['registrationYear'] ?? '').toString()),
+                      _kv('Total Experience', (experience['totalExperience'] ?? '').toString()),
+                      /// SizedBox.
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () => _downloadDoc(
+                          docRef: regCert,
+                          fallbackName: 'registration-certificate.pdf',
                         ),
+                        child: const Text('Download Registration Certificate'),
                       ),
-                  ],
+                      /// SizedBox.
+                      const SizedBox(height: 24),
+                      // Only show approval button for doctors that are not already approved.
+                      if (approvalStatus != 'approved')
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: _approving ? null : _approve,
+                            child: _approving
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Approve / Verify'),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -335,9 +347,14 @@ class _DoctorAvatar extends StatelessWidget {
   /// build.
   Widget build(BuildContext context) {
     final normalized = url.trim();
-    final headers = (token == null || token!.trim().isEmpty)
-        ? null
-        : <String, String>{'Authorization': 'Bearer ${token!.trim()}'};
+    Map<String, String>? headers;
+    final t = token?.trim() ?? '';
+    final uri = Uri.tryParse(normalized);
+    final baseUri = Uri.parse(ApiEndpoints.baseUrl);
+    final trusted = uri != null && uri.isAbsolute && uri.host == baseUri.host;
+    if (t.isNotEmpty && trusted) {
+      headers = <String, String>{'Authorization': 'Bearer $t'};
+    }
 
     /// CircleAvatar.
     return CircleAvatar(

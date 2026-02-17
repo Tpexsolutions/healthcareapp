@@ -2,6 +2,7 @@
 ///
 /// Auto-generated documentation comments.
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:tpex_healthcare/core/constants/api_endpoints.dart';
 
 // ApiClient is a small wrapper around Dio (HTTP client).
@@ -35,13 +36,17 @@ class ApiClient {
     );
 
     // Logs network responses to help during development.
-    _dio.interceptors.add(
-      LogInterceptor(
-        requestBody: false,
-        responseBody: true,
-        error: true,
-      ),
-    );
+    if (kDebugMode) {
+      _dio.interceptors.add(
+        LogInterceptor(
+          requestBody: false,
+          requestHeader: false,
+          responseBody: false,
+          responseHeader: false,
+          error: true,
+        ),
+      );
+    }
   }
 
   Dio get dio => _dio;

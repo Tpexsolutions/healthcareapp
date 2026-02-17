@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/core/constants/doctor_specialties.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor_register/doctor_register_data.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor_register/doctor_register_widgets.dart';
 
@@ -44,6 +46,8 @@ class _QualificationStepState extends State<QualificationStep> {
   // Form validation key for this step.
   final _formKey = GlobalKey<FormState>();
 
+  String? _selectedSpecialty;
+
   // Controllers are initialized from DoctorRegisterData so values persist
   // when the user goes back/forward between steps.
   late final TextEditingController _fullName;
@@ -62,6 +66,7 @@ class _QualificationStepState extends State<QualificationStep> {
     _degree = TextEditingController(text: widget.data.highestDegree);
     _institute = TextEditingController(text: widget.data.instituteName);
     _year = TextEditingController(text: widget.data.yearOfPassing);
+    _selectedSpecialty = widget.data.specialty.trim().isEmpty ? null : widget.data.specialty.trim();
   }
 
   @override
@@ -83,6 +88,7 @@ class _QualificationStepState extends State<QualificationStep> {
 
     widget.data.fullName = _fullName.text.trim();
     widget.data.phone = _phone.text.trim();
+    widget.data.specialty = (_selectedSpecialty ?? '').trim();
     widget.data.highestDegree = _degree.text.trim();
     widget.data.instituteName = _institute.text.trim();
     widget.data.yearOfPassing = _year.text.trim();
@@ -164,6 +170,52 @@ class _QualificationStepState extends State<QualificationStep> {
                 }
                 return null;
               },
+            ),
+            /// SizedBox.
+            const SizedBox(height: 20),
+            /// DoctorLabel.
+            const DoctorLabel(text: 'Specialization'),
+            /// SizedBox.
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _selectedSpecialty,
+              items: kDoctorSpecialties
+                  .map(
+                    (s) => DropdownMenuItem<String>(
+                      value: s,
+                      child: Text(s),
+                    ),
+                  )
+                  .toList(growable: false),
+              onChanged: (v) => setState(() => _selectedSpecialty = v),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Please select your specialization';
+                }
+                return null;
+              },
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Iconsax.category, size: 20),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.outline),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                ),
+                errorBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.error),
+                ),
+                focusedErrorBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+                ),
+              ),
             ),
             /// SizedBox.
             const SizedBox(height: 20),

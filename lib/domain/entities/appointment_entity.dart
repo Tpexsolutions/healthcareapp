@@ -39,6 +39,8 @@ class AppointmentEntity extends Equatable {
   final String? paymentMethod;
   final String paymentStatus; // 'paid', 'pending', 'failed'
   final String? transactionId;
+  final int rescheduleCount;
+  final DateTime? rescheduledAt;
 
   /// AppointmentEntity.
   const AppointmentEntity({
@@ -57,8 +59,10 @@ class AppointmentEntity extends Equatable {
     required this.status,
     required this.createdAt,
     this.paymentMethod,
-    this.paymentStatus = 'paid',
+    this.paymentStatus = 'pending',
     this.transactionId,
+    this.rescheduleCount = 0,
+    this.rescheduledAt,
   });
 
   /// copyWith.
@@ -78,6 +82,8 @@ class AppointmentEntity extends Equatable {
     String? paymentMethod,
     String? paymentStatus,
     String? transactionId,
+    int? rescheduleCount,
+    DateTime? rescheduledAt,
   }) {
     /// AppointmentEntity.
     return AppointmentEntity(
@@ -98,6 +104,8 @@ class AppointmentEntity extends Equatable {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       transactionId: transactionId ?? this.transactionId,
+      rescheduleCount: rescheduleCount ?? this.rescheduleCount,
+      rescheduledAt: rescheduledAt ?? this.rescheduledAt,
     );
   }
 
@@ -120,5 +128,7 @@ class AppointmentEntity extends Equatable {
         paymentMethod,
         paymentStatus,
         transactionId,
+        rescheduleCount,
+        rescheduledAt,
       ];
 }

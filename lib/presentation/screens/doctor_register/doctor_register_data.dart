@@ -16,6 +16,7 @@ class DoctorRegisterData {
   // Basic
   String fullName = '';
   String phone = '';
+  String specialty = '';
 
   // Qualification
   String highestDegree = '';

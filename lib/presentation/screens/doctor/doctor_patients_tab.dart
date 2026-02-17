@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +9,7 @@ import 'package:tpex_healthcare/presentation/screens/doctor/doctor_patient_histo
 import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
+import 'package:tpex_healthcare/services/chat_socket_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
 
 class DoctorPatientsScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class DoctorPatientsScreen extends StatefulWidget {
 
 class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
   final AppointmentService _service = AppointmentService();
+  final ChatSocketService _socket = ChatSocketService();
+  StreamSubscription<Map<String, dynamic>>? _appointmentChangedSub;
   late Future<List<Map<String, dynamic>>> _future;
   final TextEditingController _searchController = TextEditingController();
 
@@ -35,10 +39,20 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
   void initState() {
     super.initState();
     _future = _load();
+
+    unawaited(
+      _socket.connect().catchError((_) {}),
+    );
+
+    _appointmentChangedSub = _socket.onAppointmentChanged.listen((_) {
+      if (!mounted) return;
+      unawaited(_refresh());
+    });
   }
 
   @override
   void dispose() {
+    _appointmentChangedSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }

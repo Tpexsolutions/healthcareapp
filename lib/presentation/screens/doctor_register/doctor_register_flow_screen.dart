@@ -64,6 +64,21 @@ class _DoctorRegisterFlowScreenState extends State<DoctorRegisterFlowScreen> {
   // Prevents double-submission.
   bool _isSubmitting = false;
 
+  Future<void> _waitForDoctorProfile() async {
+    const retries = 6;
+    const delay = Duration(milliseconds: 700);
+
+    for (var i = 0; i < retries; i++) {
+      try {
+        await _doctorService.getMyDoctorProfile();
+        return;
+      } catch (_) {
+        if (i == retries - 1) return;
+        await Future.delayed(delay);
+      }
+    }
+  }
+
   /// _goTo.
   void _goTo(int newIndex) {
     // Jump to a specific step page.
@@ -124,6 +139,7 @@ class _DoctorRegisterFlowScreenState extends State<DoctorRegisterFlowScreen> {
       if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
       'fullName': _data.fullName.trim(),
       'phone': _data.phone.trim(),
+      'specialty': _data.specialty.trim(),
       'highestDegree': _data.highestDegree.trim(),
       'instituteName': _data.instituteName.trim(),
       'yearOfPassing': int.tryParse(_data.yearOfPassing.trim()),
@@ -294,7 +310,7 @@ class _DoctorRegisterFlowScreenState extends State<DoctorRegisterFlowScreen> {
         await StorageService.saveUserRole('doctor');
 
         // Confirm that the backend saved the doctor profile before navigating away.
-        await _doctorService.getMyDoctorProfile();
+        await _waitForDoctorProfile();
       }
 
       if (!mounted) return;

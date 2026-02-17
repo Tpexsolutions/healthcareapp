@@ -1,6 +1,7 @@
 /// lib\presentation\screens\home\widgets\home_header_section.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 
@@ -14,6 +15,10 @@ import 'package:tpex_healthcare/core/constants/app_colors.dart';
 class HomeHeaderSection extends StatelessWidget {
   final String displayName;
   final String locationText;
+
+  final Uint8List? profilePhotoBytes;
+
+  final VoidCallback onProfileTap;
 
   // Triggered when the user wants to consult/book a doctor.
   final VoidCallback onConsultDoctor;
@@ -29,6 +34,8 @@ class HomeHeaderSection extends StatelessWidget {
     super.key,
     required this.displayName,
     required this.locationText,
+    required this.profilePhotoBytes,
+    required this.onProfileTap,
     required this.onConsultDoctor,
     required this.specialities,
     required this.onSpecialityTap,
@@ -39,42 +46,76 @@ class HomeHeaderSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
+    final name = displayName.trim().isEmpty ? 'User' : displayName.trim();
+    final location = locationText.trim().isEmpty ? 'Location' : locationText.trim();
+
     // Currently this header shows greeting + location.
     return Row(
       children: [
+        Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkResponse(
+            onTap: onProfileTap,
+            radius: 24,
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: AppColors.surfaceVariant,
+              backgroundImage:
+                  profilePhotoBytes == null ? null : MemoryImage(profilePhotoBytes!),
+              child: profilePhotoBytes == null
+                  ? const Icon(
+                      Icons.person_outline,
+                      color: AppColors.textSecondary,
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 // If name is missing, show a generic "User".
-                'Namaste ${displayName.trim().isEmpty ? 'User' : displayName.trim()}',
+                'Namaste $name',
                 style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
+                  height: 1.1,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               /// SizedBox.
               const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.outline),
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    /// Icon.
                     const Icon(
                       Icons.location_on_outlined,
                       size: 16,
                       color: AppColors.textSecondary,
                     ),
-                    /// SizedBox.
                     const SizedBox(width: 6),
-                    Text(
-                      // If location is missing, show a generic placeholder.
-                      locationText.trim().isEmpty ? 'Location' : locationText.trim(),
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
+                    Flexible(
+                      child: Text(
+                        location,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                          height: 1.1,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -87,3 +128,4 @@ class HomeHeaderSection extends StatelessWidget {
     );
   }
 }
+

@@ -10,6 +10,7 @@ class ChatSocketService {
   ChatSocketService._internal();
 
   io.Socket? _socket;
+  String? _connectedToken;
 
   final StreamController<Map<String, dynamic>> _messageController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -17,31 +18,41 @@ class ChatSocketService {
   final StreamController<Map<String, dynamic>> _conversationUpdatedController =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  final StreamController<Map<String, dynamic>> _appointmentChangedController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
   Stream<Map<String, dynamic>> get onMessageNew => _messageController.stream;
 
   Stream<Map<String, dynamic>> get onConversationUpdated =>
       _conversationUpdatedController.stream;
 
+  Stream<Map<String, dynamic>> get onAppointmentChanged =>
+      _appointmentChangedController.stream;
+
   bool get isConnected => _socket?.connected == true;
 
   Future<void> connect() async {
-    if (isConnected) return;
-
     final token = await StorageService.getAuthToken();
     if (token == null || token.trim().isEmpty) {
       throw Exception('Unauthorized. Please login again.');
     }
 
+    if (isConnected && _connectedToken == token) return;
+    if (_socket != null && _connectedToken != token) {
+      await disconnect();
+    }
+
     final s = io.io(
       ApiEndpoints.baseUrl,
       io.OptionBuilder()
-          .setTransports(['websocket'])
+          .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .enableReconnection()
           .build(),
     );
 
     _socket = s;
+    _connectedToken = token;
 
     s.on('connect', (_) {});
     s.on('disconnect', (_) {});
@@ -55,6 +66,12 @@ class ChatSocketService {
     s.on('conversation:updated', (data) {
       if (data is Map) {
         _conversationUpdatedController.add(data.cast<String, dynamic>());
+      }
+    });
+
+    s.on('appointment:changed', (data) {
+      if (data is Map) {
+        _appointmentChangedController.add(data.cast<String, dynamic>());
       }
     });
 
@@ -72,10 +89,11 @@ class ChatSocketService {
     }
 
     s.on('connect_error', (err) {
-      finishErr('Failed to connect to chat');
+      final details = err == null ? '' : ' (${err.toString()})';
+      finishErr('Failed to connect to chat$details');
     });
 
-    timer = Timer(const Duration(seconds: 10), () {
+    timer = Timer(const Duration(seconds: 6), () {
       finishErr('Chat connection timeout');
     });
 
@@ -91,6 +109,7 @@ class ChatSocketService {
   Future<void> disconnect() async {
     _socket?.dispose();
     _socket = null;
+    _connectedToken = null;
   }
 
   Future<void> joinConversation(String conversationId) async {
@@ -129,8 +148,9 @@ class ChatSocketService {
 
   Future<Map<String, dynamic>> sendMessage({
     required String conversationId,
-    required String text,
+    required String ciphertext,
     required String clientMessageId,
+    String? senderCiphertext,
   }) async {
     await connect();
     final s = _socket;
@@ -143,7 +163,9 @@ class ChatSocketService {
       'message:send',
       {
         'conversationId': conversationId,
-        'text': text,
+        'ciphertext': ciphertext,
+        if (senderCiphertext != null && senderCiphertext.trim().isNotEmpty)
+          'senderCiphertext': senderCiphertext.trim(),
         'clientMessageId': clientMessageId,
       },
       ack: (data) {
@@ -157,6 +179,29 @@ class ChatSocketService {
         } else {
           completer.completeError(Exception('Failed to send message'));
         }
+      },
+    );
+
+    return completer.future;
+  }
+
+  Future<void> ackMessage({
+    required String conversationId,
+    required String messageId,
+  }) async {
+    await connect();
+    final s = _socket;
+    if (s == null) return;
+
+    final completer = Completer<void>();
+    s.emitWithAck(
+      'message:ack',
+      {
+        'conversationId': conversationId,
+        'messageId': messageId,
+      },
+      ack: (_) {
+        completer.complete();
       },
     );
 

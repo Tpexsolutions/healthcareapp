@@ -5,10 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
-import 'package:tpex_healthcare/presentation/screens/chat/chat_room_screen.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
-import 'package:tpex_healthcare/services/chat_service.dart';
 
 // DoctorAppointmentsScreen shows appointments for the currently logged-in doctor.
 //
@@ -27,7 +25,11 @@ class DoctorAppointmentsScreen extends StatefulWidget {
 class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
   final AppointmentService _service = AppointmentService();
   late Future<List<Map<String, dynamic>>> _future;
-  String _typeFilter = 'all';
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  DateTime? _startDate;
+  DateTime? _endDate;
 
   @override
   /// initState.
@@ -35,6 +37,17 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
     super.initState();
     // Load appointments when the screen opens.
     _future = _load();
+    _searchController.addListener(() {
+      setState(() {
+        _searchQuery = _searchController.text;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   /// _load.
@@ -55,8 +68,156 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
     await _future;
   }
 
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
+  DateTime _startOfDay(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  ButtonStyle _dateButtonStyle({required bool selected}) {
+    return ButtonStyle(
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      textStyle: WidgetStatePropertyAll(
+        AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w700),
+      ),
+      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return AppColors.surfaceVariant;
+        }
+        if (selected) return AppColors.primarySoft;
+        return AppColors.surface;
+      }),
+      foregroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return AppColors.textTertiary;
+        }
+        return selected ? AppColors.primary : AppColors.textSecondary;
+      }),
+      side: WidgetStateProperty.resolveWith((states) {
+        final isDisabled = states.contains(WidgetState.disabled);
+        final color = isDisabled
+            ? AppColors.outline
+            : (selected ? AppColors.primary : AppColors.outline);
+        final width = selected && !isDisabled ? 1.25 : 1.0;
+        return BorderSide(color: color, width: width);
+      }),
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed)) {
+          return AppColors.primarySoft.withOpacity(0.45);
+        }
+        if (states.contains(WidgetState.hovered) || states.contains(WidgetState.focused)) {
+          return AppColors.primarySoft.withOpacity(0.25);
+        }
+        return null;
+      }),
+    );
+  }
+
+  DateTime? _getAppointmentLocalDateTime(Map<String, dynamic> a) {
+    final dateTimeRaw = a['dateTime'];
+    final dateTime = dateTimeRaw is String
+        ? DateTime.tryParse(dateTimeRaw)
+        : dateTimeRaw is DateTime
+            ? dateTimeRaw
+            : null;
+    return dateTime?.toLocal();
+  }
+
+  Future<void> _pickStartDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 5),
+    );
+
+    if (!mounted) return;
+    if (picked == null) return;
+
+    setState(() {
+      _startDate = picked;
+      // If end date exists but is before new start date, clear it.
+      if (_endDate != null && _endDate!.isBefore(picked)) {
+        _endDate = null;
+      }
+    });
+  }
+
+  Future<void> _pickEndDate() async {
+    final now = DateTime.now();
+    if (_startDate == null) return;
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _endDate ?? _startDate ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 5),
+    );
+
+    if (!mounted) return;
+    if (picked == null) return;
+
+    setState(() {
+      _endDate = picked;
+    });
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _startDate = null;
+      _endDate = null;
+    });
+  }
+
+  List<Map<String, dynamic>> _applyDateFilter(List<Map<String, dynamic>> appointments) {
+    return appointments.where((a) {
+      final local = _getAppointmentLocalDateTime(a);
+      if (local == null) return false;
+
+      final startDate = _startDate;
+      if (startDate == null) return true;
+
+      final endDate = _endDate;
+      if (endDate == null) {
+        final start = _startOfDay(startDate);
+        final endExclusive = start.add(const Duration(days: 1));
+        return (local.isAtSameMomentAs(start) || local.isAfter(start)) && local.isBefore(endExclusive);
+      }
+
+      final start = _startOfDay(startDate.isBefore(endDate) ? startDate : endDate);
+      final end = _startOfDay(startDate.isBefore(endDate) ? endDate : startDate);
+      final endExclusive = end.add(const Duration(days: 1));
+      return (local.isAtSameMomentAs(start) || local.isAfter(start)) && local.isBefore(endExclusive);
+    }).toList(growable: true);
+  }
+
+  int _computeEarnings(List<Map<String, dynamic>> appointments) {
+    var total = 0;
+    for (final a in appointments) {
+      final status = ((a['status'] as String?) ?? '').trim().toLowerCase();
+      final paymentStatus = ((a['paymentStatus'] as String?) ?? '').trim().toLowerCase();
+
+      final earnedStatus = status == 'confirmed' || status == 'completed';
+      if (!earnedStatus) continue;
+      if (paymentStatus == 'failed') continue;
+
+      final fee = ((a['fee'] as num?) ?? 0).toInt();
+      total += fee;
+    }
+    return total;
+  }
+
+  List<Map<String, dynamic>> _applyFilters(List<Map<String, dynamic>> appointments) {
+    final filtered = _applyDateFilter(appointments);
+
+    filtered.sort((a, b) {
+      final da = _getAppointmentLocalDateTime(a) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final db = _getAppointmentLocalDateTime(b) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return db.compareTo(da);
+    });
+    return filtered;
   }
 
   @override
@@ -87,128 +248,165 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
               return const _EmptyState();
             }
 
-            final filtered = appointments.where((a) {
-              final dateTimeRaw = a['dateTime'];
-              final dateTime = dateTimeRaw is String
-                  ? DateTime.tryParse(dateTimeRaw)
-                  : dateTimeRaw is DateTime
-                      ? dateTimeRaw
-                      : null;
-              final localDateTime = dateTime?.toLocal();
+            final q = _searchQuery.trim().toLowerCase();
+            final searchFiltered = q.isEmpty
+                ? appointments
+                : appointments.where((a) {
+                    final patient = (a['patient'] as Map?)?.cast<String, dynamic>() ?? const {};
+                    final patientFullName = (patient['fullName'] as String?) ?? '';
+                    final patientPhone = (patient['phone'] as String?) ?? '';
+                    final patientEmail = (patient['email'] as String?) ?? '';
 
-              final raw = (a['consultationType'] as String?) ?? 'in_clinic';
-              final type = raw.trim().toLowerCase();
-              switch (_typeFilter) {
-                case 'today':
-                  if (localDateTime == null) return false;
-                  return _isSameDay(localDateTime, DateTime.now());
-                case 'in_clinic':
-                  return type == 'in_clinic';
-                case 'online':
-                  return type == 'online_chat' || type == 'online_video';
-                case 'all':
-                default:
-                  return true;
-              }
-            }).toList(growable: false);
+                    final bookedForName = (a['patientName'] as String?) ?? '';
+                    final relation = (a['patientRelation'] as String?) ?? '';
+                    final status = (a['status'] as String?) ?? '';
+                    final timeSlot = (a['timeSlot'] as String?) ?? '';
+                    final fee = ((a['fee'] as num?) ?? 0).toString();
+
+                    final rawType = (a['consultationType'] as String?) ?? 'in_clinic';
+                    final type = rawType.trim().toLowerCase();
+                    final consultationLabel = (type == 'online_chat' || type == 'online_video')
+                        ? 'Online'
+                        : 'In-clinic';
+
+                    final dateTimeRaw = a['dateTime'];
+                    final dateTime = dateTimeRaw is String
+                        ? DateTime.tryParse(dateTimeRaw)
+                        : dateTimeRaw is DateTime
+                            ? dateTimeRaw
+                            : null;
+                    final localDateTime = dateTime?.toLocal();
+                    final formattedDate = localDateTime != null
+                        ? DateFormat('MMM d, y').format(localDateTime)
+                        : '';
+
+                    final haystack = <String>[
+                      patientFullName,
+                      patientPhone,
+                      patientEmail,
+                      bookedForName,
+                      relation,
+                      status,
+                      timeSlot,
+                      consultationLabel,
+                      rawType,
+                      formattedDate,
+                      fee,
+                    ].join(' ').toLowerCase();
+
+                    return haystack.contains(q);
+                  }).toList(growable: false);
+
+            final filtered = _applyFilters(searchFiltered);
+
+            final dateFilteredForSummary = _applyDateFilter(appointments);
+            final totalAppointments = dateFilteredForSummary.length;
+            final earnings = _computeEarnings(dateFilteredForSummary);
 
             /// RefreshIndicator.
             return Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('All'),
-                          selected: _typeFilter == 'all',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Card(
+                    elevation: 1,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _pickStartDate,
+                                  style: _dateButtonStyle(selected: _startDate != null),
+                                  icon: const Icon(Icons.calendar_today, size: 16),
+                                  label: Text(
+                                    _startDate == null
+                                        ? 'Start date'
+                                        : DateFormat('MMM d, y').format(_startDate!),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _startDate == null ? null : _pickEndDate,
+                                  style: _dateButtonStyle(selected: _endDate != null),
+                                  icon: const Icon(Icons.calendar_today, size: 16),
+                                  label: Text(
+                                    _endDate == null ? 'End date' : DateFormat('MMM d, y').format(_endDate!),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              TextButton(
+                                onPressed: _clearFilters,
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                                  minimumSize: const Size(0, 0),
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Clear'),
+                              ),
+                            ],
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Total appointments: ${filtered.length} / $totalAppointments',
+                                    style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                                  ),
+                                ),
+                                Text(
+                                  'Earnings: ₹$earnings',
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'all'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('Today'),
-                          selected: _typeFilter == 'today',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Search appointments',
+                      prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+                      suffixIcon: _searchQuery.trim().isEmpty
+                          ? null
+                          : IconButton(
+                              onPressed: () {
+                                _searchController.clear();
+                              },
+                              icon: const Icon(Icons.close, color: AppColors.textSecondary),
                             ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'today'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('In-clinic'),
-                          selected: _typeFilter == 'in_clinic',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'in_clinic'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('Online Consultant'),
-                          selected: _typeFilter == 'online',
-                          showCheckmark: true,
-                          checkmarkColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          selectedColor: AppColors.primarySoft,
-                          labelStyle: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          onSelected: (_) => setState(() => _typeFilter = 'online'),
-                        ),
-                      ],
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppColors.outline),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                      ),
                     ),
                   ),
                 ),
@@ -274,11 +472,8 @@ class _DoctorAppointmentTile extends StatelessWidget {
     final rawType = (appointment['consultationType'] as String?) ?? 'in_clinic';
     final type = rawType.trim().toLowerCase();
     final consultationLabel = (type == 'online_chat' || type == 'online_video')
-        ? 'Online Consultant'
+        ? 'Online'
         : 'In-clinic';
-
-    final canChat = type == 'online_chat' || type == 'online_video';
-    final patientId = (patient['id'] as String?) ?? '';
 
     final localDateTime = dateTime?.toLocal();
 
@@ -302,44 +497,7 @@ class _DoctorAppointmentTile extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: !canChat
-            ? null
-            : () async {
-                try {
-                  if (patientId.trim().isEmpty) {
-                    throw Exception('Patient not found');
-                  }
-
-                  showDialog(
-                    context: context,
-                    barrierDismissible: false,
-                    builder: (_) => const Center(child: CircularProgressIndicator()),
-                  );
-
-                  final res = await ChatService().createOrGetConversation(patientId: patientId);
-                  final convRaw = res['conversation'];
-                  if (convRaw is! Map) {
-                    throw Exception('Failed to open chat');
-                  }
-
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ChatRoomScreen(conversation: convRaw.cast<String, dynamic>()),
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    Navigator.of(context, rootNavigator: true).maybePop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-                    );
-                  }
-                }
-              },
+        onTap: null,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),

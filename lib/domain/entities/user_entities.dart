@@ -73,8 +73,7 @@ class Doctor extends User {
   final String? bio;
   final bool isVerified;
   final double? consultationFee;
-  final double? rating;
-  final int? experienceYears;
+ 
 
   /// Doctor.
   const Doctor({
@@ -89,8 +88,6 @@ class Doctor extends User {
     this.bio,
     this.isVerified = false,
     this.consultationFee,
-    this.rating,
-    this.experienceYears,
     String? phone,
     DateTime? createdAt,
     DateTime? updatedAt,

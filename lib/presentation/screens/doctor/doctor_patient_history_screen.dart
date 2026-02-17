@@ -40,6 +40,16 @@ class _DoctorPatientHistoryScreenState extends State<DoctorPatientHistoryScreen>
     await _future;
   }
 
+  DateTime? _getAppointmentLocalDateTime(Map<String, dynamic> a) {
+    final dateTimeRaw = a['dateTime'];
+    final dateTime = dateTimeRaw is String
+        ? DateTime.tryParse(dateTimeRaw)
+        : dateTimeRaw is DateTime
+            ? dateTimeRaw
+            : null;
+    return dateTime?.toLocal();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -71,22 +81,28 @@ class _DoctorPatientHistoryScreenState extends State<DoctorPatientHistoryScreen>
             final appts = (data['appointments'] as List?)?.map((e) => (e as Map).cast<String, dynamic>()).toList() ??
                 const <Map<String, dynamic>>[];
 
+            final sorted = [...appts];
+            sorted.sort((a, b) {
+              final da = _getAppointmentLocalDateTime(a) ?? DateTime.fromMillisecondsSinceEpoch(0);
+              final db = _getAppointmentLocalDateTime(b) ?? DateTime.fromMillisecondsSinceEpoch(0);
+              return db.compareTo(da);
+            });
+
             return Column(
               children: [
                 Expanded(
-                  child: appts.isEmpty
+                  child: sorted.isEmpty
                       ? const _EmptyState()
                       : RefreshIndicator(
                           onRefresh: _refresh,
                           child: ListView.separated(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                            itemCount: appts.length,
+                            itemCount: sorted.length,
                             separatorBuilder: (_, __) => const SizedBox(height: 10),
                             itemBuilder: (context, index) {
-                              final a = appts[index];
-                              final dateTimeRaw = a['dateTime'];
-                              final dateTime = dateTimeRaw is String ? DateTime.tryParse(dateTimeRaw) : null;
-                              final dateText = dateTime != null ? DateFormat('MMM d, y').format(dateTime) : '';
+                              final a = sorted[index];
+                              final localDateTime = _getAppointmentLocalDateTime(a);
+                              final dateText = localDateTime != null ? DateFormat('MMM d, y').format(localDateTime) : '';
                               final timeSlot = (a['timeSlot'] as String?) ?? '';
                               final status = (a['status'] as String?) ?? '';
                               final fee = ((a['fee'] as num?) ?? 0).toInt();

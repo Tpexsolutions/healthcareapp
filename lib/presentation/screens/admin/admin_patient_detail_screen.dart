@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 import 'package:tpex_healthcare/services/admin_service.dart';
 
 // Admin screen: shows detailed information for a single patient.
@@ -108,27 +109,29 @@ class _AdminPatientDetailScreenState extends State<AdminPatientDetailScreen> {
 
     if (_loading) {
       /// Scaffold.
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return AdminGuard(child: const Scaffold(body: Center(child: CircularProgressIndicator())));
     }
 
     if (_error != null) {
       /// Scaffold.
-      return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Patient Details',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      return AdminGuard(
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Patient Details',
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
-              ),
-              Expanded(child: Center(child: Text(_error!))),
-            ],
+                Expanded(child: Center(child: Text(_error!))),
+              ],
+            ),
           ),
         ),
       );
@@ -155,56 +158,58 @@ class _AdminPatientDetailScreenState extends State<AdminPatientDetailScreen> {
             : null;
 
     /// Scaffold.
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Patient Details',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+    return AdminGuard(
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Patient Details',
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Center(
-                      child: CircleAvatar(
-                        radius: 48,
-                        backgroundColor: Colors.grey.shade200,
-                        child: _photoBytes == null
-                            ? const Icon(Icons.person, size: 42)
-                            : ClipOval(
-                                child: Image.memory(
-                                  _photoBytes!,
-                                  width: 96,
-                                  height: 96,
-                                  fit: BoxFit.cover,
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Center(
+                        child: CircleAvatar(
+                          radius: 48,
+                          backgroundColor: Colors.grey.shade200,
+                          child: _photoBytes == null
+                              ? const Icon(Icons.person, size: 42)
+                              : ClipOval(
+                                  child: Image.memory(
+                                    _photoBytes!,
+                                    width: 96,
+                                    height: 96,
+                                    fit: BoxFit.cover,
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 12),
-                    _kv('Full Name', fullName),
-                    _kv('Email', email),
-                    _kv('Phone', phone),
-                    _kv('Gender', gender),
-                    _kv('DOB', dob != null ? DateFormat('y-MM-dd').format(dob) : ''),
-                    _kv('Location', currentLocation),
-                    _kv('Created At', createdAt != null ? DateFormat('y-MM-dd HH:mm').format(createdAt) : ''),
-                  ],
+                      /// SizedBox.
+                      const SizedBox(height: 12),
+                      _kv('Full Name', fullName),
+                      _kv('Email', email),
+                      _kv('Phone', phone),
+                      _kv('Gender', gender),
+                      _kv('DOB', dob != null ? DateFormat('y-MM-dd').format(dob) : ''),
+                      _kv('Location', currentLocation),
+                      _kv('Created At', createdAt != null ? DateFormat('y-MM-dd HH:mm').format(createdAt) : ''),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

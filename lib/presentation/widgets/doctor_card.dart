@@ -50,11 +50,11 @@ class DoctorCard extends StatelessWidget {
                 Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
+                    boxShadow: const [
                       BoxShadow(
                         color: Colors.black12,
                         blurRadius: 8,
-                        offset: const Offset(0, 4),
+                        offset: Offset(0, 4),
                       ),
                     ],
                   ),
@@ -79,21 +79,22 @@ class DoctorCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Name and Rating
-                      Row(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              doctor.name,
-                              style: textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          Text(
+                            doctor.name,
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          /// SizedBox.
-                          const SizedBox(width: 8),
-                          _buildRating(doctor.rating),
+                          if (doctor.adminRating != null) ...[
+                            /// SizedBox.
+                            const SizedBox(height: 4),
+                            _buildStarRating(rating: doctor.adminRating ?? 0),
+                          ],
                         ],
                       ),
                       /// SizedBox.
@@ -131,6 +132,15 @@ class DoctorCard extends StatelessWidget {
                           maxLines: 1,
                         ),
                       ],
+                      /// SizedBox.
+                      const SizedBox(height: 4),
+                      _buildInfoRow(
+                        icon: Icons.currency_rupee,
+                        text: doctor.consultationFee <= 0
+                            ? 'Fee varies'
+                            : '₹${doctor.consultationFee}',
+                        maxLines: 1,
+                      ),
                       /// SizedBox.
                       const SizedBox(height: 12),
                       // Availability
@@ -194,26 +204,19 @@ class DoctorCard extends StatelessWidget {
     );
   }
 
-  /// _buildRating.
-  Widget _buildRating(double rating) {
-    /// Row.
+  Widget _buildStarRating({required int rating}) {
+    final safeRating = rating.clamp(0, 5);
     return Row(
-      children: [
-        Icon(
-          Icons.star,
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(5, (i) {
+        final star = i + 1;
+        final selected = safeRating >= star;
+        return Icon(
+          selected ? Icons.star : Icons.star_border,
           size: 16,
-          color: Colors.amber[700],
-        ),
-        /// SizedBox.
-        const SizedBox(width: 4),
-        Text(
-          rating.toStringAsFixed(1),
-          style: TextStyle(
-            fontSize: 13,
-            color: Colors.grey[700],
-          ),
-        ),
-      ],
+          color: selected ? Colors.amber : Colors.grey,
+        );
+      }),
     );
   }
 }

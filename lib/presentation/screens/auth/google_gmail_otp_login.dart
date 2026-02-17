@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -8,6 +10,38 @@ import 'otp_screen.dart';
 
 class GoogleGmailOtpLogin {
   static const String _webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID', defaultValue: '');
+
+  static DateTime? _cooldownStartedAt;
+  static int _cooldownSeconds = 30;
+  static Timer? _cooldownTimer;
+  static int _cooldownRemainingSeconds = 0;
+
+  static void _startCooldown({required int seconds}) {
+    final safeSeconds = seconds < 0 ? 0 : seconds;
+    _cooldownTimer?.cancel();
+    _cooldownStartedAt = DateTime.now();
+    _cooldownSeconds = safeSeconds;
+    _cooldownRemainingSeconds = safeSeconds;
+
+    if (safeSeconds == 0) return;
+
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_cooldownRemainingSeconds <= 1) {
+        _cooldownRemainingSeconds = 0;
+        t.cancel();
+        return;
+      }
+      _cooldownRemainingSeconds--;
+    });
+  }
+
+  static int _getRemainingCooldownSeconds() {
+    final startedAt = _cooldownStartedAt;
+    if (startedAt == null) return 0;
+    final elapsed = DateTime.now().difference(startedAt).inSeconds;
+    final remaining = _cooldownSeconds - elapsed;
+    return remaining > 0 ? remaining : 0;
+  }
 
   static final GoogleSignIn _googleSignIn = GoogleSignIn(
     clientId: _webClientId.isEmpty ? null : _webClientId,
@@ -23,6 +57,20 @@ class GoogleGmailOtpLogin {
             style: GoogleFonts.inter(),
           ),
           backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final remaining = _getRemainingCooldownSeconds();
+    if (remaining > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'You can login again after $remaining seconds.',
+            style: GoogleFonts.inter(),
+          ),
+          backgroundColor: Colors.orange,
         ),
       );
       return;
@@ -52,9 +100,11 @@ class GoogleGmailOtpLogin {
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
 
+      Map<String, dynamic>? otpResult;
+
       try {
         final AuthService authService = AuthService();
-        await authService.sendOtp(email);
+        otpResult = await authService.sendOtp(email);
       } finally {
         if (context.mounted && Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
@@ -62,17 +112,44 @@ class GoogleGmailOtpLogin {
       }
 
       if (!context.mounted) return;
+      final result = otpResult ?? <String, dynamic>{};
+      final success = result['success'] == true;
+      final initialResendSeconds = (result['cooldownSeconds'] as num?)?.toInt() ?? 30;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('OTP sent successfully to your Gmail'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      if (success) {
+        _startCooldown(seconds: initialResendSeconds);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('OTP sent successfully to your Gmail'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        final message = (result['message'] ?? '').toString().trim();
+        final retryAfterSeconds = (result['retryAfterSeconds'] as num?)?.toInt() ?? 30;
+        _startCooldown(seconds: retryAfterSeconds);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              message.isEmpty
+                  ? 'You can login again after $retryAfterSeconds seconds.'
+                  : message,
+              style: GoogleFonts.inter(),
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
 
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => OtpScreen(email: email)),
+        MaterialPageRoute(
+          builder: (_) => OtpScreen(
+            email: email,
+            initialResendSeconds: initialResendSeconds,
+          ),
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;

@@ -5,7 +5,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/presentation/screens/admin/admin_home_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/admin/admin_patient_detail_screen.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/services/admin_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
@@ -111,9 +113,13 @@ class _AdminPatientsScreenState extends State<AdminPatientsScreen> {
     final cached = _avatarCache[normalized];
     if (cached != null) return cached;
 
-    final bytes = await _adminService.downloadBytes(normalized);
-    _avatarCache[normalized] = bytes;
-    return bytes;
+    try {
+      final bytes = await _adminService.downloadBytes(normalized);
+      _avatarCache[normalized] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -123,123 +129,149 @@ class _AdminPatientsScreenState extends State<AdminPatientsScreen> {
     final filteredPatients = _filterPatients(_patients);
 
     /// Scaffold.
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Patients',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+    return AdminGuard(
+      child: PopScope(
+        onPopInvoked: (didPop) {
+          if (didPop) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
+            );
+          });
+        },
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Patients',
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-              child: AppSearchField(
-                controller: _searchController,
-                hintText: 'Search by name…',
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: _error != null
-                          ? ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              children: [
-                                /// SizedBox.
-                                const SizedBox(height: 200),
-                                Center(child: Text(_error!)),
-                              ],
-                            )
-                          : _patients.isEmpty
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+                  child: AppSearchField(
+                    controller: _searchController,
+                    hintText: 'Search by name…',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                Expanded(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: _error != null
                               ? ListView(
                                   physics: const AlwaysScrollableScrollPhysics(),
-                                  children: const [
-                                    SizedBox(height: 200),
-                                    Center(child: Text('No patients found')),
+                                  children: [
+                                    /// SizedBox.
+                                    const SizedBox(height: 200),
+                                    Center(child: Text(_error!)),
                                   ],
                                 )
-                              : filteredPatients.isEmpty
+                              : _patients.isEmpty
                                   ? ListView(
                                       physics: const AlwaysScrollableScrollPhysics(),
                                       children: const [
                                         SizedBox(height: 200),
-                                        Center(child: Text('No matching patients')),
+                                        Center(child: Text('No patients found')),
                                       ],
                                     )
-                              : ListView.separated(
-                                  padding: const EdgeInsets.all(12),
-                                  itemCount: filteredPatients.length,
-                                  separatorBuilder: (_, __) => const Divider(height: 1),
-                                  itemBuilder: (context, index) {
-                                    final p = filteredPatients[index];
-                                    final id = (p['id'] ?? '').toString();
-                                    final fullName = (p['fullName'] ?? '').toString();
-                                    final email = (p['email'] ?? '').toString();
-                                    final phone = (p['phone'] ?? '').toString();
-                                    final location = (p['currentLocation'] ?? '').toString();
-                                    final photoUrl = (p['photoUrl'] ?? p['profilePhotoUrl'] ?? '').toString();
+                                  : filteredPatients.isEmpty
+                                      ? ListView(
+                                          physics: const AlwaysScrollableScrollPhysics(),
+                                          children: const [
+                                            SizedBox(height: 200),
+                                            Center(child: Text('No matching patients')),
+                                          ],
+                                        )
+                                      : ListView.separated(
+                                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+                                          itemCount: filteredPatients.length,
+                                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                                          itemBuilder: (context, index) {
+                                            final p = filteredPatients[index];
+                                            final id = (p['id'] ?? '').toString();
+                                            final fullName = (p['fullName'] ?? '').toString();
+                                            final email = (p['email'] ?? '').toString();
+                                            final phone = (p['phone'] ?? '').toString();
+                                            final location = (p['currentLocation'] ?? '').toString();
+                                            final photoUrl = (p['photoUrl'] ?? p['profilePhotoUrl'] ?? '').toString();
 
-                                    final subtitleParts = <String>[];
-                                    if (email.trim().isNotEmpty) subtitleParts.add(email);
-                                    if (phone.trim().isNotEmpty) subtitleParts.add(phone);
-                                    if (location.trim().isNotEmpty) subtitleParts.add(location);
+                                            final subtitleParts = <String>[];
+                                            if (email.trim().isNotEmpty) subtitleParts.add(email);
+                                            if (phone.trim().isNotEmpty) subtitleParts.add(phone);
+                                            if (location.trim().isNotEmpty) subtitleParts.add(location);
 
-                                    /// ListTile.
-                                    return ListTile(
-                                      leading: FutureBuilder<Uint8List?>(
-                                        future: _getAvatarBytes(photoUrl),
-                                        builder: (context, snapshot) {
-                                          // Each row resolves its avatar asynchronously.
-                                          // Cached results return immediately and skip network.
-                                          final bytes = snapshot.data;
-                                          if (bytes == null) {
-                                            /// CircleAvatar.
-                                            return const CircleAvatar(child: Icon(Icons.person));
-                                          }
-
-                                          /// CircleAvatar.
-                                          return CircleAvatar(
-                                            backgroundColor: Colors.grey.shade200,
-                                            child: ClipOval(
-                                              child: Image.memory(
-                                                bytes,
-                                                width: 40,
-                                                height: 40,
-                                                fit: BoxFit.cover,
+                                            /// ListTile.
+                                            return Card(
+                                              elevation: 1,
+                                              shadowColor: Colors.black12,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(14),
                                               ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                      title: Text(fullName.trim().isEmpty ? 'Patient' : fullName),
-                                      subtitle: subtitleParts.isEmpty ? null : Text(subtitleParts.join(' • ')),
-                                      trailing: const Icon(Icons.chevron_right),
-                                      onTap: () {
-                                        // Open patient details.
-                                        if (id.trim().isEmpty) return;
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => AdminPatientDetailScreen(patientId: id),
-                                          ),
-                                        );
-                                      },
-                                    );
-                                  },
-                                ),
-                    ),
+                                              child: ListTile(
+                                                contentPadding: const EdgeInsets.symmetric(
+                                                  horizontal: 14,
+                                                  vertical: 6,
+                                                ),
+                                                leading: FutureBuilder<Uint8List?>(
+                                                  future: _getAvatarBytes(photoUrl),
+                                                  builder: (context, snapshot) {
+                                                    // Each row resolves its avatar asynchronously.
+                                                    // Cached results return immediately and skip network.
+                                                    final bytes = snapshot.data;
+                                                    if (bytes == null) {
+                                                      /// CircleAvatar.
+                                                      return const CircleAvatar(child: Icon(Icons.person));
+                                                    }
+
+                                                    /// CircleAvatar.
+                                                    return CircleAvatar(
+                                                      backgroundColor: Colors.grey.shade200,
+                                                      child: ClipOval(
+                                                        child: Image.memory(
+                                                          bytes,
+                                                          width: 40,
+                                                          height: 40,
+                                                          fit: BoxFit.cover,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                                title: Text(fullName.trim().isEmpty ? 'Patient' : fullName),
+                                                subtitle: subtitleParts.isEmpty
+                                                    ? null
+                                                    : Text(subtitleParts.join(' • ')),
+                                                trailing: const Icon(Icons.chevron_right),
+                                                onTap: () {
+                                                  // Open patient details.
+                                                  if (id.trim().isEmpty) return;
+                                                  Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                      builder: (_) => AdminPatientDetailScreen(patientId: id),
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                            );
+                                          },
+                                        ),
+                        ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

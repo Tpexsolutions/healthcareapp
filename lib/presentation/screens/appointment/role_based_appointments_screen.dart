@@ -2,8 +2,8 @@
 ///
 /// Auto-generated documentation comments.
 import 'package:flutter/material.dart';
-import 'package:tpex_healthcare/presentation/screens/appointment/doctor_appointments_screen.dart';
-import 'package:tpex_healthcare/presentation/screens/appointment/my_appointments_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/appointment/doctor_appointments_tab_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/appointment/my_appointments_tab_screen.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
 
@@ -36,11 +36,11 @@ class RoleBasedAppointmentsScreen extends StatelessWidget {
         final role = (snapshot.data ?? '').trim();
         if (role == 'doctor') {
           /// DoctorAppointmentsScreen.
-          return const DoctorAppointmentsScreen();
+          return const DoctorAppointmentsTabScreen();
         }
 
         /// MyAppointmentsScreen.
-        return const MyAppointmentsScreen();
+        return const MyAppointmentsTabScreen();
       },
     );
   }

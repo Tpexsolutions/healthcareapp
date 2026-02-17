@@ -7,6 +7,7 @@ import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/presentation/screens/appointment/my_appointments_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/common/bottom_nav_bar.dart';
 
 // BookingSuccessScreen is shown after an appointment is successfully created.
 //
@@ -116,7 +117,7 @@ class BookingSuccessScreen extends StatelessWidget {
                           const SizedBox(height: 12),
                           _buildDetailRow(
                             icon: Icons.attach_money,
-                            label: 'Amount Paid',
+                            label: 'Amount',
                             value: '₹${appointment.fee}',
                           ),
                           /// SizedBox.
@@ -137,9 +138,12 @@ class BookingSuccessScreen extends StatelessWidget {
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: () {
-                        // Return to the app shell/root (typically the BottomNavBar).
-                        // This assumes the booking flow was pushed on top of the main app.
-                        Navigator.of(context).popUntil((route) => route.isFirst);
+                        Navigator.of(context).pushAndRemoveUntil(
+                          MaterialPageRoute(
+                            builder: (_) => const BottomNavBar(initialIndex: 0),
+                          ),
+                          (route) => false,
+                        );
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,

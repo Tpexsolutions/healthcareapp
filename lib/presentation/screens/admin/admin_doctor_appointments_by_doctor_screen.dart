@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/services/admin_service.dart';
 
@@ -121,31 +122,33 @@ class _AdminDoctorAppointmentsByDoctorScreenState extends State<AdminDoctorAppoi
     final titleName = (widget.doctorName ?? '').trim();
 
     /// Scaffold.
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  titleName.isEmpty ? 'Doctor Appointments' : titleName,
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return AdminGuard(
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    titleName.isEmpty ? 'Doctor Appointments' : titleName,
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                      ? Center(child: Text(_error!))
-                      : _buildBody(),
-            ),
-          ],
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Center(child: Text(_error!))
+                        : _buildBody(),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,11 +1,13 @@
 /// lib\presentation\screens\appointment\confirm_booking_screen.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
+import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
 import 'package:tpex_healthcare/presentation/blocs/appointment/appointment_bloc.dart';
 import 'package:tpex_healthcare/presentation/screens/appointment/booking_success_screen.dart';
@@ -115,8 +117,6 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
         return BlocListener<AppointmentBloc, AppointmentState>(
           listener: (context, state) {
             if (state is BookingConfirmed) {
-              // Navigate to success screen when booking is confirmed.
-              // We replace so user can't go back and submit again.
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
@@ -203,22 +203,6 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
                                     ),
                                     /// SizedBox.
                                     const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        /// Icon.
-                                        const Icon(
-                                          Icons.star,
-                                          color: Colors.amber,
-                                          size: 16,
-                                        ),
-                                        /// SizedBox.
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          widget.doctor.rating.toStringAsFixed(1),
-                                          style: AppTextStyles.bodySmall,
-                                        ),
-                                      ],
-                                    ),
                                   ],
                                 ),
                               ),
@@ -345,51 +329,6 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
                       ),
                       /// SizedBox.
                       const SizedBox(height: 24),
-
-                      // Payment method
-                      Text(
-                        'Payment Method',
-                        style: AppTextStyles.titleSmall,
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.grey[50],
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.grey[200]!),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Icon(
-                                Icons.credit_card,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                            /// SizedBox.
-                            const SizedBox(width: 12),
-                            Text(
-                              'Credit/Debit Card',
-                              style: AppTextStyles.bodyMedium,
-                            ),
-                            /// Spacer.
-                            const Spacer(),
-                            /// Icon.
-                            const Icon(
-                              Icons.arrow_forward_ios,
-                              size: 16,
-                              color: Colors.grey,
-                            ),
-                          ],
-                        ),
-                      ),
                       /// SizedBox.
                       const SizedBox(height: 100), // Space for the button
                     ],
@@ -462,7 +401,7 @@ class _ConfirmBookingScreenState extends State<ConfirmBookingScreen> {
                                   ? 'You cannot book an appointment with yourself'
                                   : !_isFamilyReady
                                       ? 'Enter family member details'
-                                      : 'Confirm & Pay ₹${widget.doctor.consultationFee}',
+                                      : 'Confirm Booking ₹${widget.doctor.consultationFee}',
                               style: AppTextStyles.buttonText.copyWith(
                                 color: Colors.white,
                               ),

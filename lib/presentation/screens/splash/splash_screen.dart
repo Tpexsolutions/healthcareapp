@@ -1,13 +1,17 @@
 /// lib\presentation\screens\splash\splash_screen.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/presentation/screens/auth/login_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/admin/admin_home_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/common/bottom_nav_bar.dart';
 import 'package:tpex_healthcare/presentation/screens/patient_register/patient_register_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/register_as/register_as_screen.dart';
+import 'package:tpex_healthcare/services/e2ee_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
+import 'package:tpex_healthcare/services/user_service.dart';
 
 // SplashScreen shows the splash image briefly and then decides where the user
 // should go next.
@@ -27,6 +31,17 @@ class SplashScreen extends StatefulWidget {
 
 /// _SplashScreenState.
 class _SplashScreenState extends State<SplashScreen> {
+  final UserService _userService = UserService();
+
+  Future<void> _bootstrapE2eeIfLoggedIn() async {
+    try {
+      final token = await StorageService.getAuthToken();
+      if (token == null || token.trim().isEmpty) return;
+      await E2eeService().ensureInitialized();
+      await E2eeService().publishMyBundle();
+    } catch (_) {}
+  }
+
   @override
   /// initState.
   void initState() {
@@ -41,11 +56,31 @@ class _SplashScreenState extends State<SplashScreen> {
     await Future.delayed(const Duration(seconds: 2));
 
     if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
     // All navigation decisions come from values persisted in local storage.
     // These are typically set during login/role selection/profile completion.
     final loggedIn = await StorageService.isLoggedIn();
     final hasRole = loggedIn ? await StorageService.hasSelectedUserRole() : false;
     final role = hasRole ? await StorageService.getUserRole() : null;
+    bool isAdmin = role == 'admin';
+
+    if (loggedIn) {
+      unawaited(_bootstrapE2eeIfLoggedIn());
+      try {
+        final res = await _userService.getMyUser();
+        final backendRole = (res['role'] ?? '').toString().trim().toLowerCase();
+        final backendIsAdmin = res['isAdmin'] == true || backendRole == 'admin';
+        if (backendIsAdmin) {
+          isAdmin = true;
+          await StorageService.saveUserRole('admin');
+        } else if (backendRole.isNotEmpty) {
+          await StorageService.saveUserRole(backendRole);
+        }
+      } catch (_) {
+        // If network/backend is unavailable, fall back to locally stored role.
+      }
+    }
     // Patients are required to complete a basic profile before they can access
     // the main app screens; other roles skip this check.
     final patientCompleted = (role == 'patient')
@@ -65,7 +100,7 @@ class _SplashScreenState extends State<SplashScreen> {
             if (!hasRole) return const RegisterAsScreen();
 
             // Admin goes to admin dashboard.
-            if (role == 'admin') return const AdminHomeScreen();
+            if (isAdmin) return const AdminHomeScreen();
 
             // Patient must complete profile before using the app.
             if (role == 'patient' && !patientCompleted) {

@@ -39,6 +39,48 @@ class SelectTimeSlotScreenState extends State<SelectTimeSlotScreen> {
   String? _slotLoadError;
   List<String> _availableTimeSlots = const [];
 
+  TimeOfDay? _parseTimeSlot(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return null;
+
+    final twelve = RegExp(r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$').firstMatch(v);
+    if (twelve != null) {
+      var hh = int.tryParse(twelve.group(1)!);
+      final mm = int.tryParse(twelve.group(2)!);
+      final ap = twelve.group(3)!.toUpperCase();
+      if (hh == null || mm == null) return null;
+      if (hh < 1 || hh > 12 || mm < 0 || mm > 59) return null;
+      if (hh == 12) hh = 0;
+      if (ap == 'PM') hh += 12;
+      return TimeOfDay(hour: hh, minute: mm);
+    }
+
+    final twentyFour = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(v);
+    if (twentyFour != null) {
+      final hh = int.tryParse(twentyFour.group(1)!);
+      final mm = int.tryParse(twentyFour.group(2)!);
+      if (hh == null || mm == null) return null;
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return TimeOfDay(hour: hh, minute: mm);
+    }
+
+    return null;
+  }
+
+  DateTime? _slotStartLocal(DateTime day, String timeSlot) {
+    final t = _parseTimeSlot(timeSlot);
+    if (t == null) return null;
+    final localDay = day.toLocal();
+    return DateTime(localDay.year, localDay.month, localDay.day, t.hour, t.minute);
+  }
+
+  bool _isSlotBookable(String timeSlot) {
+    final start = _slotStartLocal(widget.selectedDate, timeSlot);
+    if (start == null) return false;
+    final diff = start.difference(DateTime.now());
+    return diff >= const Duration(hours: 2);
+  }
+
   @override
   /// initState.
   void initState() {
@@ -151,10 +193,19 @@ class SelectTimeSlotScreenState extends State<SelectTimeSlotScreen> {
                               itemBuilder: (context, index) {
                                 final timeSlot = _availableTimeSlots[index];
                                 final isSelected = _selectedTimeSlot == timeSlot;
+                                final isBookable = _isSlotBookable(timeSlot);
 
                                 /// GestureDetector.
                                 return GestureDetector(
                                   onTap: () {
+                                    if (!isBookable) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Please select a slot at least 2 hours from now'),
+                                        ),
+                                      );
+                                      return;
+                                    }
                                     // Store selection locally; we only persist it
                                     // into the bloc when the user proceeds.
                                     setState(() {
@@ -163,10 +214,14 @@ class SelectTimeSlotScreenState extends State<SelectTimeSlotScreen> {
                                   },
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: isSelected ? AppColors.primary : Colors.white,
+                                      color: !isBookable
+                                          ? Colors.grey.shade200
+                                          : (isSelected ? AppColors.primary : Colors.white),
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
-                                        color: isSelected ? AppColors.primary : Colors.grey[300]!,
+                                        color: !isBookable
+                                            ? Colors.grey.shade300
+                                            : (isSelected ? AppColors.primary : Colors.grey[300]!),
                                         width: 1,
                                       ),
                                       boxShadow: [
@@ -181,9 +236,11 @@ class SelectTimeSlotScreenState extends State<SelectTimeSlotScreen> {
                                     child: Center(
                                       child: Text(
                                         timeSlot,
-                                        style: isSelected
-                                            ? AppTextStyles.buttonText.copyWith(color: Colors.white)
-                                            : AppTextStyles.bodyMedium,
+                                        style: !isBookable
+                                            ? AppTextStyles.bodyMedium.copyWith(color: Colors.grey)
+                                            : (isSelected
+                                                ? AppTextStyles.buttonText.copyWith(color: Colors.white)
+                                                : AppTextStyles.bodyMedium),
                                       ),
                                     ),
                                   ),
@@ -233,12 +290,21 @@ class SelectTimeSlotScreenState extends State<SelectTimeSlotScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: _selectedTimeSlot != null
+                    onPressed: (_selectedTimeSlot != null && _isSlotBookable(_selectedTimeSlot!))
                         ? () {
+                            final selected = _selectedTimeSlot;
+                            if (selected == null || !_isSlotBookable(selected)) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please select a slot at least 2 hours from now'),
+                                ),
+                              );
+                              return;
+                            }
                             // Dispatch the selected time slot to the bloc so the
                             // booking flow state is centralized.
                             context.read<AppointmentBloc>().add(
-                                  SelectTimeSlot(_selectedTimeSlot!),
+                                  SelectTimeSlot(selected),
                                 );
                             
                             // Navigate to the confirmation screen
@@ -248,7 +314,7 @@ class SelectTimeSlotScreenState extends State<SelectTimeSlotScreen> {
                                 builder: (context) => ConfirmBookingScreen(
                                   doctor: widget.doctor,
                                   selectedDate: widget.selectedDate,
-                                  timeSlot: _selectedTimeSlot!,
+                                  timeSlot: selected,
                                 ),
                               ),
                             );

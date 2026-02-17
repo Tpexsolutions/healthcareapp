@@ -1,24 +1,25 @@
 /// lib\presentation\screens\doctor\doctor_list_screen.dart
 ///
 /// Auto-generated documentation comments.
+library doctor_list_screen;
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
-import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor/doctor_detail_screen.dart';
 import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/presentation/widgets/filter_icon_button.dart';
-import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/doctor_service.dart';
+import 'package:tpex_healthcare/services/storage_service.dart';
 
 // DoctorListScreen shows the list of doctors available in the app.
 //
 // Features:
 // - Search by name/specialty/location/education
 // - Simple symptom-to-specialty matching (e.g. "fever" -> general physician)
-// - Filters (availability, specialty, rating, experience, fee range)
+// - Filters (availability, specialty, experience, fee range)
 // - Tap a doctor to open DoctorDetailScreen
 class DoctorListScreen extends StatefulWidget {
   /// DoctorListScreen.
@@ -39,17 +40,20 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
   // Search query typed by the user.
   final TextEditingController _searchController = TextEditingController();
 
+  final TextEditingController _locationFilterController = TextEditingController();
+
   // Backend API wrapper.
   final DoctorService _doctorService = DoctorService();
 
+  final Map<String, int> _selectedRatings = {};
+  final Set<String> _savingRatings = <String>{};
+
+  String? _role;
+
   // Filter settings.
-  bool _availableOnly = false;
   String? _selectedSpecialty;
-  double _minRating = 0;
-  int _minExperience = 0;
-  RangeValues? _feeRange;
-  int? _feeMinBound;
-  int? _feeMaxBound;
+  int? _minRating;
+ 
 
   @override
   /// initState.
@@ -57,6 +61,8 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
     super.initState();
     // Load doctors when the screen opens.
     _doctorsFuture = _fetchDoctors();
+
+    _loadRole();
 
     _doctorStatusChangedSub = DoctorService.doctorStatusChanged.listen((_) {
       if (!mounted) return;
@@ -66,39 +72,60 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
     });
   }
 
+  Future<void> _loadRole() async {
+    final role = await StorageService.getUserRole();
+    if (!mounted) return;
+    setState(() {
+      _role = role?.toString().trim().toLowerCase();
+    });
+  }
+
+  Future<void> _submitRating({required String doctorId, required int rating}) async {
+    if (doctorId.trim().isEmpty) return;
+    if (rating < 1 || rating > 5) return;
+    if (_savingRatings.contains(doctorId)) return;
+
+    setState(() {
+      _savingRatings.add(doctorId);
+    });
+
+    try {
+      await _doctorService.rateDoctor(doctorId: doctorId, rating: rating);
+      if (!mounted) return;
+      setState(() {
+        _selectedRatings.remove(doctorId);
+        _doctorsFuture = _fetchDoctors();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _selectedRatings.remove(doctorId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _savingRatings.remove(doctorId);
+        });
+      }
+    }
+  }
+
   @override
   /// dispose.
   void dispose() {
     _doctorStatusChangedSub?.cancel();
     _searchController.dispose();
+    _locationFilterController.dispose();
     super.dispose();
-  }
-
-  /// _ensureFeeBounds.
-  void _ensureFeeBounds(List<DoctorEntity> doctors) {
-    if (doctors.isEmpty) return;
-
-    final fees = doctors.map((d) => d.consultationFee).toList()..sort();
-    final minFee = fees.first;
-    final maxFee = fees.last;
-
-    if (_feeMinBound == null || _feeMaxBound == null || _feeRange == null) {
-      // We set fee bounds after the first frame to avoid calling `setState` while
-      // the widget is building (this method is called during `build`).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        setState(() {
-          _feeMinBound = minFee;
-          _feeMaxBound = maxFee;
-          _feeRange ??= RangeValues(minFee.toDouble(), maxFee.toDouble());
-        });
-      });
-    }
   }
 
   /// _filterDoctors.
   List<DoctorEntity> _filterDoctors(List<DoctorEntity> doctors) {
     final query = _searchController.text.trim().toLowerCase();
+    final locationQuery = _locationFilterController.text.trim().toLowerCase();
 
     // A small “smart search” mapping that tries to translate common symptoms
     // into likely specialties. This is intentionally simple and local-only.
@@ -126,23 +153,20 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
       }
     }
 
-    final minFee = _feeRange?.start;
-    final maxFee = _feeRange?.end;
-
     return doctors.where((d) {
       // “Hard” filters first (cheap checks).
-      if (_availableOnly && !d.isAvailable) return false;
+      if (_minRating != null) {
+        final rating = d.averageRating ?? (d.adminRating?.toDouble() ?? 0);
+        if (rating < _minRating!) return false;
+      }
+      if (locationQuery.isNotEmpty) {
+        if (!d.location.toLowerCase().contains(locationQuery)) return false;
+      }
       if (_selectedSpecialty != null && _selectedSpecialty!.isNotEmpty) {
         if (d.specialty.toLowerCase() != _selectedSpecialty!.toLowerCase()) {
           return false;
         }
       }
-
-      if (d.rating < _minRating) return false;
-      if (d.yearsOfExperience < _minExperience) return false;
-
-      if (minFee != null && d.consultationFee < minFee) return false;
-      if (maxFee != null && d.consultationFee > maxFee) return false;
 
       if (query.isEmpty) return true;
 
@@ -165,25 +189,12 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
 
   /// _openFilters.
   Future<void> _openFilters(List<DoctorEntity> doctors) async {
-    _ensureFeeBounds(doctors);
-
     final specialties = doctors
         .map((d) => d.specialty)
         .where((s) => s.trim().isNotEmpty)
         .toSet()
         .toList()
       ..sort();
-
-    final fees = doctors.map((d) => d.consultationFee).toList()..sort();
-    final minFee = fees.isEmpty ? 0 : fees.first;
-    final maxFee = fees.isEmpty ? 0 : fees.last;
-    final feeMin = (_feeMinBound ?? minFee).toDouble();
-    final feeMax = (_feeMaxBound ?? maxFee).toDouble();
-    if (_feeRange == null) {
-      setState(() {
-        _feeRange = RangeValues(feeMin, feeMax);
-      });
-    }
 
     await showModalBottomSheet<void>(
       context: context,
@@ -221,37 +232,59 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
                           TextButton(
                             onPressed: () {
                               setState(() {
-                                _availableOnly = false;
                                 _selectedSpecialty = null;
-                                _minRating = 0;
-                                _minExperience = 0;
-                                if (_feeMinBound != null && _feeMaxBound != null) {
-                                  _feeRange = RangeValues(
-                                    _feeMinBound!.toDouble(),
-                                    _feeMaxBound!.toDouble(),
-                                  );
-                                }
+                                _minRating = null;
+                                _locationFilterController.clear();
                               });
                               Navigator.pop(context);
                             },
-                            child: const Text('Reset'),
+                            child: IntrinsicHeight(
+                              child: Text(
+                                'Reset',
+                                style: TextStyle(fontSize: 16, color: AppColors.primary),
+                              ),
+                            ),
                           ),
                         ],
                       ),
                       /// SizedBox.
                       const SizedBox(height: 12),
-                      SwitchListTile.adaptive(
-                        value: _availableOnly,
+                      DropdownButtonFormField<int?>(
+                        initialValue: _minRating,
+                        items: [
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text('Any rating'),
+                          ),
+                          ...List.generate(
+                            5,
+                            (i) => DropdownMenuItem<int?>(
+                              value: i + 1,
+                              child: Text('${i + 1}+'),
+                            ),
+                          ),
+                        ],
                         onChanged: (v) {
-                          // Update local bottom-sheet UI state immediately (so the
-                          // controls update without rebuilding the whole screen)…
-                          setSheetState(() => _availableOnly = v);
-                          // …and also update the parent state so the list reflects
-                          // the selection after the sheet closes.
-                          setState(() => _availableOnly = v);
+                          setSheetState(() => _minRating = v);
+                          setState(() => _minRating = v);
                         },
-                        title: const Text('Available only'),
-                        contentPadding: EdgeInsets.zero,
+                        decoration: const InputDecoration(
+                          labelText: 'Minimum rating',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      /// SizedBox.
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _locationFilterController,
+                        decoration: const InputDecoration(
+                          labelText: 'Location',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (_) {
+                          setSheetState(() {});
+                          setState(() {});
+                        },
                       ),
                       /// SizedBox.
                       const SizedBox(height: 8),
@@ -279,78 +312,6 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
                           labelText: 'Specialty',
                           border: OutlineInputBorder(),
                         ),
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 16),
-                      Text(
-                        'Consultation fee',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 10),
-                      RangeSlider(
-                        values: _feeRange ?? RangeValues(feeMin, feeMax),
-                        min: feeMin,
-                        max: feeMax == feeMin ? feeMin + 1 : feeMax,
-                        divisions: (feeMax - feeMin).abs() < 10 ? null : 10,
-                        labels: RangeLabels(
-                          '₹${(_feeRange?.start ?? feeMin).round()}',
-                          '₹${(_feeRange?.end ?? feeMax).round()}',
-                        ),
-                        onChanged: (v) {
-                          // The fee range is used by `_filterDoctors` to include
-                          // only doctors within the selected bounds.
-                          setSheetState(() => _feeRange = v);
-                          setState(() => _feeRange = v);
-                        },
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 16),
-                      Text(
-                        'Minimum rating',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 10),
-                      Slider(
-                        value: _minRating,
-                        min: 0,
-                        max: 5,
-                        divisions: 10,
-                        label: _minRating.toStringAsFixed(1),
-                        onChanged: (v) {
-                          // Rating is stored as a double (0.0 to 5.0).
-                          setSheetState(() => _minRating = v);
-                          setState(() => _minRating = v);
-                        },
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 8),
-                      Text(
-                        'Minimum experience (years)',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      /// SizedBox.
-                      const SizedBox(height: 10),
-                      Slider(
-                        value: _minExperience.toDouble(),
-                        min: 0,
-                        max: 25,
-                        divisions: 25,
-                        label: '$_minExperience',
-                        onChanged: (v) {
-                          final val = v.round();
-                          // Experience is stored as an int but controlled by a
-                          // slider for better UX.
-                          setSheetState(() => _minExperience = val);
-                          setState(() => _minExperience = val);
-                        },
                       ),
                       /// SizedBox.
                       const SizedBox(height: 12),
@@ -391,96 +352,106 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
     /// Scaffold.
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: FutureBuilder<List<DoctorEntity>>(
-        future: _doctorsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            /// Center.
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: SafeArea(
+        child: FutureBuilder<List<DoctorEntity>>(
+          future: _doctorsFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              /// Center.
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          if (snapshot.hasError) {
-            /// _ErrorState.
-            return _ErrorState(
-              onRetry: () => setState(() {
-                _doctorsFuture = _fetchDoctors();
-              }),
-            );
-          }
+            if (snapshot.hasError) {
+              /// _ErrorState.
+              return _ErrorState(
+                onRetry: () => setState(() {
+                  _doctorsFuture = _fetchDoctors();
+                }),
+              );
+            }
 
-          final doctors = snapshot.data ?? const <DoctorEntity>[];
-          if (doctors.isEmpty) {
-            /// _EmptyState.
-            return _EmptyState(
-              onRetry: () => setState(() {
-                _doctorsFuture = _fetchDoctors();
-              }),
-            );
-          }
+            final doctors = snapshot.data ?? const <DoctorEntity>[];
+            if (doctors.isEmpty) {
+              /// _EmptyState.
+              return _EmptyState(
+                onRetry: () => setState(() {
+                  _doctorsFuture = _fetchDoctors();
+                }),
+              );
+            }
+            final filtered = _filterDoctors(doctors);
 
-          _ensureFeeBounds(doctors);
-          final filtered = _filterDoctors(doctors);
-
-          /// CustomScrollView.
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppSearchField(
-                          controller: _searchController,
-                          hintText: 'Search by name, speciality, symptom…',
-                          onChanged: (_) => setState(() {}),
+            /// CustomScrollView.
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: AppSearchField(
+                            controller: _searchController,
+                            hintText: 'Search by name, speciality, symptom…',
+                            onChanged: (_) => setState(() {}),
+                          ),
                         ),
-                      ),
-                      /// SizedBox.
-                      const SizedBox(width: 10),
-                      FilterIconButton(
-                        onPressed: () => _openFilters(doctors),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (filtered.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _NoMatchesState(
-                    onOpenFilters: () => _openFilters(doctors),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final itemIndex = index ~/ 2;
-                        if (index.isOdd) return const SizedBox(height: 12);
-                        final doctor = filtered[itemIndex];
-                        /// _DoctorListTile.
-                        return _DoctorListTile(
-                          doctor: doctor,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => DoctorDetailScreen(doctor: doctor),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                      childCount: filtered.isEmpty ? 0 : (filtered.length * 2) - 1,
+                        /// SizedBox.
+                        const SizedBox(width: 10),
+                        FilterIconButton(
+                          onPressed: () => _openFilters(doctors),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-            ],
-          );
-        },
+                if (filtered.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _NoMatchesState(
+                      onOpenFilters: () => _openFilters(doctors),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final itemIndex = index ~/ 2;
+                          if (index.isOdd) return const SizedBox(height: 12);
+                          final doctor = filtered[itemIndex];
+                          /// _DoctorListTile.
+                          return _DoctorListTile(
+                            doctor: doctor,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => DoctorDetailScreen(doctor: doctor),
+                                ),
+                              );
+                            },
+                            isPatient: (_role ?? '').toLowerCase() == 'patient',
+                            selectedRating: _selectedRatings[doctor.id],
+                            isSavingRating: _savingRatings.contains(doctor.id),
+                            onRate: (rating) {
+                              if ((_role ?? '').toLowerCase() != 'patient') return;
+                              setState(() {
+                                _selectedRatings[doctor.id] = rating;
+                              });
+                              _submitRating(doctorId: doctor.id, rating: rating);
+                            },
+                          );
+                        },
+                        childCount: filtered.isEmpty ? 0 : (filtered.length * 2) - 1,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -490,11 +461,19 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
 class _DoctorListTile extends StatelessWidget {
   final DoctorEntity doctor;
   final VoidCallback onTap;
+  final bool isPatient;
+  final int? selectedRating;
+  final bool isSavingRating;
+  final ValueChanged<int> onRate;
 
   /// _DoctorListTile.
   const _DoctorListTile({
     required this.doctor,
     required this.onTap,
+    required this.isPatient,
+    required this.selectedRating,
+    required this.isSavingRating,
+    required this.onRate,
   });
 
   @override
@@ -507,6 +486,9 @@ class _DoctorListTile extends StatelessWidget {
         : '₹${doctor.consultationFee}';
 
     final isOffline = doctor.isOnline == false;
+
+    final avg = doctor.averageRating ?? (doctor.adminRating?.toDouble() ?? 0);
+    final displayValue = (selectedRating != null) ? selectedRating!.toDouble() : avg;
 
     /// InkWell.
     return InkWell(
@@ -531,103 +513,146 @@ class _DoctorListTile extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              _DoctorAvatar(path: doctor.photoUrl),
-              /// SizedBox.
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      doctor.name,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _DoctorAvatar(path: doctor.photoUrl),
+                /// SizedBox.
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        doctor.name,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 4),
-                    Text(
-                      doctor.specialty.isEmpty ? 'Specialist' : doctor.specialty,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.w800,
+                      /// SizedBox.
+                      const SizedBox(height: 4),
+                      Text(
+                        doctor.specialty.trim().isEmpty ? 'Not specified' : doctor.specialty,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            doctor.location.trim().isEmpty ? 'Nearby' : doctor.location,
+                      /// SizedBox.
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              doctor.location.trim().isEmpty ? 'Nearby' : doctor.location,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      /// SizedBox.
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _AvailabilityChip(isAvailable: doctor.isAvailable),
+                          Text(
+                            '${doctor.yearsOfExperience} yrs exp',
                             style: textTheme.bodySmall?.copyWith(
                               color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ],
-                    ),
-                    /// SizedBox.
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        _AvailabilityChip(isAvailable: doctor.isAvailable),
-                        /// SizedBox.
-                        const SizedBox(width: 8),
-                        Text(
-                          '${doctor.yearsOfExperience} yrs exp',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                            fontWeight: FontWeight.w800,
+                          Text(
+                            feeText,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w900,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        /// Spacer.
-                        const Spacer(),
-                        Text(
-                          feeText,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              /// SizedBox.
-              const SizedBox(width: 10),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: 36,
-                    child: ElevatedButton(
-                      onPressed: isOffline ? null : onTap,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isOffline ? AppColors.surfaceVariant : AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                /// SizedBox.
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 100,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Star rating at the top
+                      SizedBox(
+                        width: 80,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: List.generate(5, (i) {
+                            final star = i + 1;
+                            final selected = displayValue >= star;
+                            final icon = Icon(
+                              selected ? Icons.star : Icons.star_border,
+                              size: 12,
+                              color: selected ? Colors.amber : Colors.grey,
+                            );
+
+                            if (!isPatient) return icon;
+
+                            return GestureDetector(
+                              onTap: isSavingRating ? null : () => onRate(star),
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: icon,
+                              ),
+                            );
+                          }),
                         ),
                       ),
-                      child: Text(isOffline ? 'Offline' : 'Book'),
-                    ),
+                      const SizedBox(height: 8),
+                      // Book button at the bottom
+                      SizedBox(
+                        height: 32,
+                        child: ElevatedButton(
+                          onPressed: isOffline ? null : onTap,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isOffline ? AppColors.surfaceVariant : AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            isOffline ? 'Offline' : 'Book',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

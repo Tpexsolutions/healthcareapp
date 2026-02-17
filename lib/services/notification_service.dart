@@ -8,6 +8,7 @@
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
+import 'package:tpex_healthcare/services/storage_service.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -24,14 +25,46 @@ class NotificationService {
 
     const androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
+    const darwinSettings = DarwinInitializationSettings();
     const initializationSettings = InitializationSettings(
       android: androidSettings,
+      iOS: darwinSettings,
+      macOS: darwinSettings,
     );
 
     await _notificationsPlugin.initialize(initializationSettings);
     // Required for scheduling notifications at an exact local time.
     tz.initializeTimeZones();
     _initialized = true;
+  }
+
+  static Future<void> requestPermissions() async {
+    if (!_initialized) await init();
+
+    await _notificationsPlugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
+
+    await _notificationsPlugin
+        .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+        ?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+
+    await _notificationsPlugin
+        .resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>()
+        ?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+  }
+
+  static Future<void> cancelAll() async {
+    if (!_initialized) await init();
+    await _notificationsPlugin.cancelAll();
   }
 
   // Schedules a reminder for an upcoming appointment.
@@ -41,6 +74,9 @@ class NotificationService {
     required String doctorName,
     required DateTime appointmentDateTime,
   }) async {
+    final enabled = await StorageService.getAppointmentRemindersEnabled();
+    if (!enabled) return;
+
     // Ensure notifications are ready.
     if (!_initialized) await init();
 

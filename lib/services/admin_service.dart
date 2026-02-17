@@ -1,6 +1,8 @@
 /// lib\services\admin_service.dart
 ///
 /// Auto-generated documentation comments.
+library admin_service;
+
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -16,6 +18,22 @@ class AdminService {
   // If the token is missing/expired, callers should redirect the user to login.
   final ApiClient _apiClient = ApiClient();
 
+  bool _isTrustedUrl(String url) {
+    final u = url.trim();
+    if (u.isEmpty) return false;
+    final uri = Uri.tryParse(u);
+    if (uri == null) return false;
+    if (!uri.isAbsolute) {
+      // Allow relative paths returned by the backend (e.g. '/files/..' or 'uploads/..'),
+      // but block scheme-relative URLs like '//evil.com/x'.
+      return !u.startsWith('//');
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return false;
+    final base = Uri.parse(ApiEndpoints.baseUrl);
+    return uri.host == base.host;
+  }
+
   /// downloadBytes.
   Future<Uint8List> downloadBytes(String url) async {
     try {
@@ -23,6 +41,11 @@ class AdminService {
       if (token == null || token.trim().isEmpty) {
         /// Exception.
         throw Exception('Unauthorized. Please login again.');
+      }
+
+      if (!_isTrustedUrl(url)) {
+        /// Exception.
+        throw Exception('Untrusted download URL');
       }
 
       // Used for downloading protected assets (e.g., profile photos, PDFs)
@@ -48,6 +71,57 @@ class AdminService {
       String errorMessage = 'Failed to download file';
       if (e.response != null) {
         // Backend usually returns `{ message: string }` on failures.
+        final data = e.response?.data;
+        if (data is Map && data['message'] != null) {
+          errorMessage = data['message'].toString();
+        } else if (data is String && data.trim().isNotEmpty) {
+          errorMessage = data.trim();
+        } else if (e.response?.statusCode == 401) {
+          errorMessage = 'Unauthorized. Please login again.';
+        }
+      } else if (e.message != null) {
+        errorMessage = e.message!;
+      }
+      /// Exception.
+      throw Exception(errorMessage);
+    } catch (e) {
+      /// Exception.
+      throw Exception(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  /// setDoctorAdminRating.
+  Future<Map<String, dynamic>> setDoctorAdminRating({
+    required String doctorId,
+    required int rating,
+  }) async {
+    try {
+      final token = await StorageService.getAuthToken();
+      if (token == null || token.trim().isEmpty) {
+        /// Exception.
+        throw Exception('Unauthorized. Please login again.');
+      }
+
+      if (rating < 0 || rating > 5) {
+        /// Exception.
+        throw Exception('Rating must be between 0 and 5');
+      }
+
+      final response = await _apiClient.dio.put(
+        ApiEndpoints.adminDoctorRating(doctorId),
+        data: {'rating': rating},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        return (response.data as Map).cast<String, dynamic>();
+      }
+
+      /// Exception.
+      throw Exception(response.data['message'] ?? 'Failed to set doctor rating');
+    } on DioException catch (e) {
+      String errorMessage = 'Failed to set doctor rating';
+      if (e.response != null) {
         errorMessage = e.response?.data['message'] ?? errorMessage;
       } else if (e.message != null) {
         errorMessage = e.message!;

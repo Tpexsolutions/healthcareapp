@@ -1,10 +1,13 @@
 /// lib\presentation\screens\doctor\doctor_detail_screen.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
 import 'package:tpex_healthcare/presentation/blocs/appointment/appointment_bloc.dart';
 import 'package:tpex_healthcare/presentation/screens/appointment/booking_success_screen.dart';
@@ -69,6 +72,17 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen> {
     'Test Results',
     'Other'
   ];
+
+  Future<void> _shareDoctorProfile() async {
+    final uri = Uri(
+      scheme: 'tpexhealthcare',
+      host: 'doctor',
+      path: widget.doctor.id,
+    );
+    await Share.share(
+      'Check out Dr. ${widget.doctor.name} on Tpex Healthcare: $uri',
+    );
+  }
 
   @override
   /// initState.
@@ -294,8 +308,6 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen> {
     return BlocListener<AppointmentBloc, AppointmentState>(
       listener: (context, state) {
         if (state is BookingConfirmed) {
-          // Replace rather than push so user doesn't go back to a filled booking
-          // form and accidentally re-submit.
           Navigator.push(
             context,
             MaterialPageRoute(
@@ -372,11 +384,32 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Dr. ${widget.doctor.name}',
-                                  style: theme.textTheme.headlineSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Dr. ${widget.doctor.name}',
+                                        style: theme.textTheme.headlineSmall?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    IconButton(
+                                      onPressed: _shareDoctorProfile,
+                                      icon: const Icon(Icons.share_outlined),
+                                      iconSize: 22,
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 36,
+                                        minHeight: 36,
+                                      ),
+                                      splashRadius: 18,
+                                      tooltip: 'Share',
+                                    ),
+                                  ],
                                 ),
                                 /// SizedBox.
                                 const SizedBox(height: 4),
@@ -428,7 +461,7 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen> {
                       /// SizedBox.
                       const SizedBox(height: 8),
                   Text(
-                    'Dr. ${widget.doctor.name} is a ${widget.doctor.specialty} with ${widget.doctor.yearsOfExperience} years of experience. ${widget.doctor.name} has been practicing at ${widget.doctor.location} and has received excellent reviews from patients.',
+                    'Dr. ${widget.doctor.name} is a ${widget.doctor.specialty} with ${widget.doctor.yearsOfExperience} years of experience. ${widget.doctor.name} has been practicing at ${widget.doctor.location}.',
                     style: TextStyle(
                       color: Colors.grey[700],
                       height: 1.5,
@@ -468,7 +501,7 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen> {
                         onSelected: (v) => setState(() => _consultationType = v),
                       ),
                       _buildChoiceChip(
-                        label: 'Online Consultant',
+                        label: 'Online',
                         value: 'online_chat',
                         selectedValue: _consultationType,
                         onSelected: (v) => setState(() => _consultationType = v),
@@ -863,7 +896,7 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen> {
       case 'online_video':
         return 'Online';
       case 'online_chat':
-        return 'Online Consultant';
+        return 'Online';
       case 'in_clinic':
       default:
         return 'In-clinic';

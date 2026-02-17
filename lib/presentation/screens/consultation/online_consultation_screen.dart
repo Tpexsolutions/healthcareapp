@@ -4,10 +4,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
-import 'package:tpex_healthcare/core/utils/helpers.dart';
-import 'package:tpex_healthcare/data/models/doctor_model.dart';
-import 'package:tpex_healthcare/presentation/screens/chat/doctor_chat_screen.dart';
+import 'package:tpex_healthcare/domain/entities/doctor_entity.dart';
+import 'package:tpex_healthcare/presentation/screens/doctor/doctor_detail_screen.dart';
 import 'package:tpex_healthcare/presentation/widgets/doctor_card.dart';
+import 'package:tpex_healthcare/services/doctor_service.dart';
 
 /// OnlineConsultationScreen.
 class OnlineConsultationScreen extends StatefulWidget {
@@ -22,7 +22,7 @@ class OnlineConsultationScreen extends StatefulWidget {
 
 /// _OnlineConsultationScreenState.
 class _OnlineConsultationScreenState extends State<OnlineConsultationScreen> {
-  List<DoctorModel> _doctors = [];
+  List<DoctorEntity> _doctors = [];
   bool _isLoading = true;
   String? _error;
 
@@ -41,18 +41,11 @@ class _OnlineConsultationScreenState extends State<OnlineConsultationScreen> {
     });
 
     try {
-      // This screen currently uses a local asset JSON file as a data source.
-      // In a production setup this would be replaced by an API call.
-      final jsonList =
-          await Helpers.loadAndParseJson('assets/data/doctors.json');
-      final doctors = jsonList
-          .map((json) => DoctorModel.fromJson(json))
-          // Online consult list only shows doctors marked available.
-          .where((doc) => doc.isAvailable)
-          .toList();
+      final doctors = await DoctorService().getDoctors();
+      final onlineDoctors = doctors.where((doc) => doc.isOnline == true).toList(growable: false);
 
       setState(() {
-        _doctors = doctors;
+        _doctors = onlineDoctors;
         _isLoading = false;
       });
     } catch (e) {
@@ -123,11 +116,10 @@ class _OnlineConsultationScreenState extends State<OnlineConsultationScreen> {
                     (doctor) => DoctorCard(
                       doctor: doctor,
                       onTap: () {
-                        // Demo chat experience: local-only (no backend messaging).
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => DoctorChatScreen(doctor: doctor),
+                            builder: (_) => DoctorDetailScreen(doctor: doctor),
                           ),
                         );
                       },

@@ -9,6 +9,7 @@ import 'package:tpex_healthcare/presentation/screens/admin/admin_doctor_approval
 import 'package:tpex_healthcare/presentation/screens/admin/admin_patients_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/admin/admin_profile_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/admin/admin_verified_doctors_screen.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 
 // Admin dashboard screen.
 //
@@ -106,74 +107,76 @@ class AdminHomeScreen extends StatelessWidget {
     ];
 
     /// Scaffold.
-    return Scaffold(
-      body: SafeArea(
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(gradient: AppColors.subtleBackground),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Admin Dashboard',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+    return AdminGuard(
+      child: Scaffold(
+        body: SafeArea(
+          child: Container(
+            width: double.infinity,
+            height: double.infinity,
+            decoration: const BoxDecoration(gradient: AppColors.subtleBackground),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Admin Dashboard',
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final crossAxisCount = width >= 900
-                        ? 3
-                        : width >= 520
-                            ? 2
-                            : 1;
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final crossAxisCount = width >= 900
+                          ? 3
+                          : width >= 520
+                              ? 2
+                              : 1;
 
-                    /// SingleChildScrollView.
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Manage doctors, appointments, and access',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
+                      /// SingleChildScrollView.
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Manage doctors, appointments, and access',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          ),
-                          /// SizedBox.
-                          const SizedBox(height: 14),
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: crossAxisCount,
-                              mainAxisSpacing: 14,
-                              crossAxisSpacing: 14,
-                              childAspectRatio: crossAxisCount == 1 ? 3.2 : 1.7,
+                            /// SizedBox.
+                            const SizedBox(height: 14),
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: crossAxisCount,
+                                mainAxisSpacing: 14,
+                                crossAxisSpacing: 14,
+                                childAspectRatio: crossAxisCount == 1 ? 3.2 : 1.7,
+                              ),
+                              itemCount: items.length,
+                              itemBuilder: (context, index) => _AdminActionCard(items[index]),
                             ),
-                            itemCount: items.length,
-                            itemBuilder: (context, index) => _AdminActionCard(items[index]),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-}
+ }
 
 /// _AdminActionItem.
 class _AdminActionItem {

@@ -3,7 +3,10 @@
 /// Auto-generated documentation comments.
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/core/constants/api_endpoints.dart';
+import 'package:tpex_healthcare/presentation/screens/admin/admin_home_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/admin/admin_doctor_approval_detail_screen.dart';
+import 'package:tpex_healthcare/presentation/widgets/admin_guard.dart';
 import 'package:tpex_healthcare/services/admin_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
 
@@ -86,93 +89,112 @@ class _AdminDoctorApprovalsScreenState extends State<AdminDoctorApprovalsScreen>
   /// build.
   Widget build(BuildContext context) {
     /// AdminScaffold.
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Doctor Approvals',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+    return AdminGuard(
+      child: PopScope(
+        onPopInvoked: (didPop) {
+          if (didPop) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
+            );
+          });
+        },
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Doctor Approvals',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: _error != null
-                          ? ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              children: [
-                                /// SizedBox.
-                                const SizedBox(height: 200),
-                                Center(child: Text(_error!)),
-                              ],
-                            )
-                          : _doctors.isEmpty
+                ),
+                Expanded(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: _error != null
                               ? ListView(
                                   physics: const AlwaysScrollableScrollPhysics(),
-                                  children: const [
-                                    SizedBox(height: 200),
-                                    Center(child: Text('No pending doctors')),
+                                  children: [
+                                    /// SizedBox.
+                                    const SizedBox(height: 200),
+                                    Center(child: Text(_error!)),
                                   ],
                                 )
-                              : ListView.separated(
-                                  itemCount: _doctors.length,
-                                  separatorBuilder: (_, __) => const Divider(height: 1),
-                                  itemBuilder: (context, index) {
-                                    final d = _doctors[index];
-                                    final id = (d['id'] ?? '').toString();
-                                    final name = (d['fullName'] ?? '').toString();
-                                    final email = (d['email'] ?? '').toString();
-                                    final status = (d['approvalStatus'] ?? 'pending').toString();
-                                    final photoUrl = (d['photoUrl'] ?? d['profilePhotoUrl'] ?? '').toString();
+                              : _doctors.isEmpty
+                                  ? ListView(
+                                      physics: const AlwaysScrollableScrollPhysics(),
+                                      children: const [
+                                        SizedBox(height: 200),
+                                        Center(child: Text('No pending doctors')),
+                                      ],
+                                    )
+                                  : ListView.separated(
+                                      itemCount: _doctors.length,
+                                      separatorBuilder: (_, __) => const Divider(height: 1),
+                                      itemBuilder: (context, index) {
+                                        final d = _doctors[index];
+                                        final id = (d['id'] ?? '').toString();
+                                        final name = (d['fullName'] ?? '').toString();
+                                        final email = (d['email'] ?? '').toString();
+                                        final specialty = (d['specialty'] ?? '').toString();
+                                        final status = (d['approvalStatus'] ?? 'pending').toString();
+                                        final photoUrl = (d['photoUrl'] ?? d['profilePhotoUrl'] ?? '').toString();
 
-                                    /// ListTile.
-                                    return ListTile(
-                                      leading: _DoctorAvatar(
-                                        url: photoUrl,
-                                        token: _token,
-                                      ),
-                                      title: Text(name.isEmpty ? 'Doctor' : name),
-                                      subtitle: Text(email),
-                                      trailing: Text(status),
-                                      onTap: () async {
-                                        // Open doctor detail page. If approval happens there, refresh this list.
-                                        if (id.trim().isEmpty) return;
-                                        // Detail screen returns `true` when it made an update (approve).
-                                        // We use that return value instead of relying on global events.
-                                        final changed = await Navigator.push<bool>(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => AdminDoctorApprovalDetailScreen(doctorId: id),
+                                        /// ListTile.
+                                        return ListTile(
+                                          leading: _DoctorAvatar(
+                                            url: photoUrl,
+                                            token: _token,
                                           ),
+                                          title: Text(name.isEmpty ? 'Doctor' : name),
+                                          subtitle: Text(
+                                            [
+                                              if (specialty.trim().isNotEmpty) specialty.trim(),
+                                              if (email.trim().isNotEmpty) email.trim(),
+                                            ].join('\n'),
+                                          ),
+                                          trailing: Text(status),
+                                          onTap: () async {
+                                            // Open doctor detail page. If approval happens there, refresh this list.
+                                            if (id.trim().isEmpty) return;
+                                            // Detail screen returns `true` when it made an update (approve).
+                                            // We use that return value instead of relying on global events.
+                                            final changed = await Navigator.push<bool>(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) => AdminDoctorApprovalDetailScreen(doctorId: id),
+                                              ),
+                                            );
+                                            if (changed == true) {
+                                              /// _load.
+                                              await _load();
+                                            }
+                                          },
                                         );
-                                        if (changed == true) {
-                                          /// _load.
-                                          await _load();
-                                        }
                                       },
-                                    );
-                                  },
-                                ),
-                    ),
+                                    ),
+                        ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -196,9 +218,14 @@ class _DoctorAvatar extends StatelessWidget {
       return const CircleAvatar(child: Icon(Icons.person));
     }
 
-    final headers = (token == null || token!.trim().isEmpty)
-        ? null
-        : <String, String>{'Authorization': 'Bearer ${token!.trim()}'};
+    Map<String, String>? headers;
+    final t = token?.trim() ?? '';
+    final uri = Uri.tryParse(normalized);
+    final baseUri = Uri.parse(ApiEndpoints.baseUrl);
+    final trusted = uri != null && uri.isAbsolute && uri.host == baseUri.host;
+    if (t.isNotEmpty && trusted) {
+      headers = <String, String>{'Authorization': 'Bearer $t'};
+    }
 
     /// CircleAvatar.
     return CircleAvatar(

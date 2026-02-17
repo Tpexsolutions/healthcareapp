@@ -2,15 +2,41 @@
  //
  // baseUrl is the server address (defaults to localhost for development).
  // In production you can build with a different API_BASE_URL.
+ import 'package:flutter/foundation.dart';
+ 
  class ApiEndpoints {
   // Base URL of the backend server.
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:5000',
-  );
+  static String get _defaultBaseUrl {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:5000';
+    }
+
+    return 'http://localhost:5000';
+  }
+
+  static String get baseUrl {
+    const envBaseUrl = String.fromEnvironment('API_BASE_URL');
+    const envBaseUrlWeb = String.fromEnvironment('API_BASE_URL_WEB');
+    const envBaseUrlAndroid = String.fromEnvironment('API_BASE_URL_ANDROID');
+    const envBaseUrlIos = String.fromEnvironment('API_BASE_URL_IOS');
+
+    String? selected;
+    if (kIsWeb) {
+      selected = envBaseUrlWeb.trim().isNotEmpty ? envBaseUrlWeb : envBaseUrl;
+    } else if (defaultTargetPlatform == TargetPlatform.android) {
+      selected = envBaseUrlAndroid.trim().isNotEmpty ? envBaseUrlAndroid : envBaseUrl;
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      selected = envBaseUrlIos.trim().isNotEmpty ? envBaseUrlIos : envBaseUrl;
+    } else {
+      selected = envBaseUrl;
+    }
+
+    if (selected.trim().isNotEmpty) return selected.trim();
+    return _defaultBaseUrl;
+  }
+  // For physical device, use your computer's IP: http://192.168.x.x:3000
   // For Android emulator, use: http://10.0.2.2:3000
   // For iOS simulator, use: http://localhost:3000
-  // For physical device, use your computer's IP: http://192.168.x.x:3000
 
   // Auth endpoints (OTP login)
   static const String login = '/auth/login';
@@ -25,8 +51,10 @@
   static const String doctorRegister = '/doctors/register';
   static const String doctorMe = '/doctors/me';
   static const String doctorOnlineStatus = '/doctors/me/online-status';
+  static const String doctorConsultationFee = '/doctors/me/consultation-fee';
   static const String doctorRegistrationCertificate = '/doctors/me/registration-certificate';
   static const String doctorIdentityDocs = '/doctors/me/identity-docs';
+  static String doctorRating(String doctorId) => '/doctors/$doctorId/rating';
 
   // Admin endpoints
   static const String adminPendingDoctors = '/admin/doctors/pending';
@@ -38,6 +66,8 @@
   static String adminDoctorProfilePhoto(String doctorId) => '/admin/doctors/$doctorId/profile-photo';
   /// adminApproveDoctor.
   static String adminApproveDoctor(String doctorId) => '/admin/doctors/$doctorId/approve';
+  /// adminDoctorRating.
+  static String adminDoctorRating(String doctorId) => '/admin/doctors/$doctorId/rating';
   static const String adminAddAdmin = '/admin/admins';
 
   // Admin: patients
@@ -61,6 +91,8 @@
   static const String myAppointments = '/appointments/me';
   static const String myDoctorAppointments = '/appointments/doctor/me';
   static const String myDoctorPatients = '/appointments/doctor/patients';
+  /// appointmentById.
+  static String appointmentById(String appointmentId) => '/appointments/$appointmentId';
   /// myDoctorPatientHistory.
   static String myDoctorPatientHistory(String patientId) => '/appointments/doctor/patients/$patientId';
   /// myDoctorPatientProfilePhoto.
@@ -70,8 +102,20 @@
   /// rescheduleAppointment.
   static String rescheduleAppointment(String appointmentId) => '/appointments/$appointmentId/reschedule';
 
-  // Chat endpoints
   static const String chatsMe = '/chats/me';
   static const String chatsConversation = '/chats/conversation';
   static String chatMessages(String conversationId) => '/chats/$conversationId/messages';
+  static String chatMessageAck(String conversationId, String messageId) =>
+      '/chats/$conversationId/messages/$messageId/ack';
+
+  static const String e2eeMyBundle = '/e2ee/me/bundle';
+  static String e2eePeerBundle(String role, String profileId) => '/e2ee/bundles/$role/$profileId';
+
+  // Payment endpoints
+  static String paymentCreateOrderForAppointment(String appointmentId) =>
+      '/payments/appointments/$appointmentId/order';
+  static String paymentVerifyForAppointment(String appointmentId) =>
+      '/payments/appointments/$appointmentId/verify';
+  static String paymentFailForAppointment(String appointmentId) =>
+      '/payments/appointments/$appointmentId/fail';
 }

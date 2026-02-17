@@ -20,7 +20,7 @@ class FileDownloadService {
   }
 
   /// download.
-  Future<void> download({
+  Future<String?> download({
     required String fileId,
     required String fileName,
   }) async {
@@ -58,6 +58,8 @@ class FileDownloadService {
     } finally {
       html.Url.revokeObjectUrl(url);
     }
+
+    return safeName;
   }
 
   /// downloadAndOpen.
