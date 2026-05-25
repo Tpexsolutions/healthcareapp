@@ -92,6 +92,14 @@ class PatientService {
       String errorMessage = 'Failed to fetch patient profile';
       if (e.response != null) {
         errorMessage = e.response?.data['message'] ?? errorMessage;
+        if (e.response?.statusCode == 401) {
+          errorMessage = 'Unauthorized. Please login again.';
+          try {
+            await StorageService.logout();
+          } catch (_) {
+            // Ignore.
+          }
+        }
       } else if (e.message != null) {
         errorMessage = e.message!;
       }

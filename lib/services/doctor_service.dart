@@ -380,6 +380,14 @@ class DoctorService {
       String errorMessage = 'Failed to fetch doctor profile';
       if (e.response != null) {
         errorMessage = e.response?.data['message'] ?? errorMessage;
+        if (e.response?.statusCode == 401) {
+          errorMessage = 'Unauthorized. Please login again.';
+          try {
+            await StorageService.logout();
+          } catch (_) {
+            // Ignore.
+          }
+        }
       } else if (e.message != null) {
         errorMessage = e.message!;
       }
@@ -417,6 +425,7 @@ class DoctorService {
     required bool sessionTwoEnabled,
     required String? sessionTwoFrom,
     required String? sessionTwoTo,
+    required int appointmentDuration,
   }) async {
     try {
       final token = await StorageService.getAuthToken();
@@ -452,6 +461,7 @@ class DoctorService {
           'sessionTwoEnabled': sessionTwoEnabled,
           'sessionTwoFrom': sessionTwoFrom,
           'sessionTwoTo': sessionTwoTo,
+          'appointmentDuration': appointmentDuration,
         },
         options: Options(
           headers: {

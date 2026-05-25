@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
+import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/services/doctor_service.dart';
 
 class SessionTimingScreen extends StatefulWidget {
@@ -44,6 +45,7 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
   bool _sessionTwoEnabled = true;
   TimeOfDay? _sessionTwoFrom;
   TimeOfDay? _sessionTwoTo;
+  int _appointmentDuration = 30;
 
   @override
   void initState() {
@@ -175,6 +177,7 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
         _sessionOneTo = _parseHHmm(timing['sessionOneTo']?.toString());
         _sessionTwoFrom = _parseHHmm(timing['sessionTwoFrom']?.toString());
         _sessionTwoTo = _parseHHmm(timing['sessionTwoTo']?.toString());
+        _appointmentDuration = ((timing['appointmentDuration'] as num?) ?? 30).toInt();
       });
     } catch (e) {
       if (!mounted) return;
@@ -227,6 +230,7 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
         sessionTwoEnabled: _sessionTwoEnabled,
         sessionTwoFrom: _sessionTwoEnabled ? _toHHmm(_sessionTwoFrom) : null,
         sessionTwoTo: _sessionTwoEnabled ? _toHHmm(_sessionTwoTo) : null,
+        appointmentDuration: _appointmentDuration,
       );
 
       if (!mounted) return;
@@ -250,71 +254,65 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
   }) {
     final timeLabel = value == null ? '--:--' : value.format(context);
 
-    return Material(
-      color: enabled ? Colors.white : AppColors.surfaceVariant,
-      borderRadius: BorderRadius.circular(14),
-      elevation: enabled ? 1.5 : 0,
-      shadowColor: AppColors.shadow,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: enabled ? AppColors.primary.withValues(alpha: 0.45) : AppColors.outline,
-              width: enabled ? 1.3 : 1,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: enabled ? AppColors.surfaceVariant : AppColors.surface,
+          border: Border.all(
+            color: enabled ? AppColors.outline : AppColors.outlineVariant,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              height: 32,
+              width: 32,
+              decoration: BoxDecoration(
+                color: enabled
+                    ? AppColors.primarySoft
+                    : AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                Icons.access_time_rounded,
+                size: 16,
+                color: enabled ? AppColors.primary : AppColors.textTertiary,
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                height: 36,
-                width: 36,
-                decoration: BoxDecoration(
-                  color: enabled
-                      ? theme.colorScheme.primary.withValues(alpha: 0.12)
-                      : AppColors.outline.withValues(alpha: 0.20),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.access_time_rounded,
-                  size: 18,
-                  color: enabled ? theme.colorScheme.primary : AppColors.textTertiary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: enabled ? AppColors.textSecondary : AppColors.textTertiary,
-                        fontWeight: FontWeight.w700,
-                      ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: enabled ? AppColors.textSecondary : AppColors.textTertiary,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      timeLabel,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: enabled ? AppColors.textPrimary : AppColors.textTertiary,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    timeLabel,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: enabled ? AppColors.textPrimary : AppColors.textTertiary,
+                      fontWeight: FontWeight.w700,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              Icon(
-                Icons.chevron_right,
-                size: 22,
-                color: enabled ? AppColors.textTertiary : AppColors.outline,
-              ),
-            ],
-          ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              size: 20,
+              color: enabled ? AppColors.textTertiary : AppColors.outlineVariant,
+            ),
+          ],
         ),
       ),
     );
@@ -333,15 +331,14 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
   }) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      elevation: 2,
-      shadowColor: AppColors.shadow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.outline.withValues(alpha: 0.65)),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.outline),
         ),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -352,28 +349,27 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
                   width: 40,
                   decoration: BoxDecoration(
                     color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, color: AppColors.primary),
+                  child: Icon(icon, color: AppColors.primary, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                    style: AppTextStyles.titleSmall.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 Switch.adaptive(
                   value: enabled,
                   onChanged: (v) => onToggle(v),
-                  activeColor: theme.colorScheme.primary,
+                  activeColor: AppColors.primary,
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -403,17 +399,98 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
     );
   }
 
+  Widget _appointmentDurationCard({required ThemeData theme}) {
+    final durationOptions = [15, 20, 30, 45, 60, 90, 120];
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.outline),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  height: 40,
+                  width: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(Icons.timer_outlined, color: AppColors.primary, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Time Per Appointment',
+                    style: AppTextStyles.titleSmall.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Select how long each appointment should be',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 10,
+              children: durationOptions.map((duration) {
+                final isSelected = _appointmentDuration == duration;
+                return ChoiceChip(
+                  label: Text('$duration min'),
+                  selected: isSelected,
+                  onSelected: (selected) {
+                    if (selected) {
+                      setState(() => _appointmentDuration = duration);
+                    }
+                  },
+                  backgroundColor: AppColors.surfaceVariant,
+                  selectedColor: AppColors.primarySoft,
+                  labelStyle: AppTextStyles.bodyMedium.copyWith(
+                    color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: isSelected ? AppColors.primary : AppColors.outline,
+                      width: isSelected ? 1.5 : 1,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 child: Column(
                   children: [
                     Expanded(
@@ -421,6 +498,18 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(
+                              'Set Your Availability',
+                              style: AppTextStyles.titleLarge,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Configure your consultation hours for patients',
+                              style: AppTextStyles.bodyMedium.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
                             _sessionCard(
                               theme: theme,
                               title: 'Morning Session',
@@ -438,7 +527,7 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
                                 onSelected: (t) => setState(() => _sessionOneTo = t),
                               ),
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 16),
                             _sessionCard(
                               theme: theme,
                               title: 'Evening Session',
@@ -456,19 +545,21 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
                                 onSelected: (t) => setState(() => _sessionTwoTo = t),
                               ),
                             ),
+                            const SizedBox(height: 24),
+                            _appointmentDurationCard(theme: theme),
                           ],
                         ),
                       ),
                     ),
+                    const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
-                      height: 50,
+                      height: 52,
                       child: ElevatedButton(
                         onPressed: _saving ? null : _save,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
-                          elevation: 1,
-                          shadowColor: AppColors.shadow,
+                          elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -483,10 +574,10 @@ class _SessionTimingScreenState extends State<SessionTimingScreen> {
                                 ),
                               )
                             : Text(
-                                'Save',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: AppColors.onPrimary,
-                                  fontWeight: FontWeight.w800,
+                                'Save Changes',
+                                style: AppTextStyles.buttonText.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                       ),

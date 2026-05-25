@@ -1,6 +1,8 @@
 /// lib\presentation\screens\appointment\my_appointments_screen.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +11,7 @@ import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/presentation/blocs/appointment/appointment_bloc.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor/doctor_detail_screen.dart';
+import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
@@ -47,10 +50,11 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
     // Ask the BLoC to load appointments when the screen opens.
     context.read<AppointmentBloc>().add(LoadAppointments());
     _loadRole();
-    _searchController.addListener(() {
-      setState(() {
-        _searchQuery = _searchController.text;
-      });
+  }
+
+  void _onDebouncedSearchChanged(String value) {
+    setState(() {
+      _searchQuery = value;
     });
   }
 
@@ -154,10 +158,6 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
 
           if (state is AppointmentsLoaded) {
             final appointments = state.appointments;
-            if (appointments.isEmpty) {
-              /// _buildEmptyState.
-              return _buildEmptyState(context);
-            }
 
             final q = _searchQuery.trim().toLowerCase();
             final filtered = q.isEmpty
@@ -186,40 +186,23 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
 
             return Column(
               children: [
-                const SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: TextField(
+                  child: AppSearchField(
                     controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search appointments',
-                      prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
-                      suffixIcon: _searchQuery.trim().isEmpty
-                          ? null
-                          : IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                              },
-                              icon: const Icon(Icons.close, color: AppColors.textSecondary),
-                            ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppColors.outline),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
-                      ),
-                    ),
+                    hintText: 'Search appointments',
+                    debounceDuration: const Duration(milliseconds: 250),
+                    onDebouncedChanged: _onDebouncedSearchChanged,
                   ),
                 ),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? const _FilteredEmptyState()
-                      : _buildAppointmentsList(context, filtered),
+                  child: appointments.isEmpty
+                      ? _buildEmptyState(context)
+                      : filtered.isEmpty
+                          ? _searchQuery.trim().isNotEmpty
+                              ? _SearchEmptyState(query: _searchQuery)
+                              : const _FilteredEmptyState()
+                          : _buildAppointmentsList(context, filtered),
                 ),
               ],
             );
@@ -616,6 +599,38 @@ class _MyAppointmentsScreenState extends State<MyAppointmentsScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _SearchEmptyState extends StatelessWidget {
+  final String query;
+
+  const _SearchEmptyState({required this.query});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.search_off_outlined, size: 64, color: AppColors.textTertiary),
+            const SizedBox(height: 16),
+            Text(
+              'No results found',
+              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No appointments match "$query"',
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

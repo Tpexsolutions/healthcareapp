@@ -1,10 +1,13 @@
 /// lib\presentation\screens\appointment\doctor_appointments_screen.dart
 ///
 /// Auto-generated documentation comments.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
+import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
 
@@ -30,6 +33,7 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
 
   DateTime? _startDate;
   DateTime? _endDate;
+  String _statusFilter = 'all'; // all, confirmed, pending, cancelled
 
   @override
   /// initState.
@@ -37,10 +41,11 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
     super.initState();
     // Load appointments when the screen opens.
     _future = _load();
-    _searchController.addListener(() {
-      setState(() {
-        _searchQuery = _searchController.text;
-      });
+  }
+
+  void _onDebouncedSearchChanged(String value) {
+    setState(() {
+      _searchQuery = value;
     });
   }
 
@@ -168,6 +173,7 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
     setState(() {
       _startDate = null;
       _endDate = null;
+      _statusFilter = 'all';
     });
   }
 
@@ -199,8 +205,8 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
       final status = ((a['status'] as String?) ?? '').trim().toLowerCase();
       final paymentStatus = ((a['paymentStatus'] as String?) ?? '').trim().toLowerCase();
 
-      final earnedStatus = status == 'confirmed' || status == 'completed';
-      if (!earnedStatus) continue;
+      final isConfirmed = status == 'confirmed';
+      if (!isConfirmed) continue;
       if (paymentStatus == 'failed') continue;
 
       final fee = ((a['fee'] as num?) ?? 0).toInt();
@@ -210,7 +216,15 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
   }
 
   List<Map<String, dynamic>> _applyFilters(List<Map<String, dynamic>> appointments) {
-    final filtered = _applyDateFilter(appointments);
+    var filtered = _applyDateFilter(appointments);
+
+    // Apply status filter
+    if (_statusFilter != 'all') {
+      filtered = filtered.where((a) {
+        final status = ((a['status'] as String?) ?? '').trim().toLowerCase();
+        return status == _statusFilter;
+      }).toList(growable: true);
+    }
 
     filtered.sort((a, b) {
       final da = _getAppointmentLocalDateTime(a) ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -218,6 +232,39 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
       return db.compareTo(da);
     });
     return filtered;
+  }
+
+  Widget _buildStatusChip(String label, String value) {
+    final isSelected = _statusFilter == value;
+    final Color bgColor = isSelected ? AppColors.primary : Colors.white;
+    final Color fgColor = isSelected ? Colors.white : AppColors.textSecondary;
+    final Color borderColor = isSelected ? AppColors.primary : AppColors.outline;
+
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (selected) {
+        if (selected) {
+          setState(() {
+            _statusFilter = value;
+          });
+        }
+      },
+      backgroundColor: Colors.white,
+      selectedColor: AppColors.primary,
+      labelStyle: AppTextStyles.bodySmall.copyWith(
+        color: fgColor,
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: borderColor, width: isSelected ? 1.5 : 1),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      visualDensity: VisualDensity.compact,
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
   }
 
   @override
@@ -306,6 +353,16 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
             /// RefreshIndicator.
             return Column(
               children: [
+                // Search bar at top
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: AppSearchField(
+                    controller: _searchController,
+                    hintText: 'Search by patient name, phone, email...',
+                    debounceDuration: const Duration(milliseconds: 300),
+                    onDebouncedChanged: _onDebouncedSearchChanged,
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: Card(
@@ -376,43 +433,34 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search appointments',
-                      prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
-                      suffixIcon: _searchQuery.trim().isEmpty
-                          ? null
-                          : IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                              },
-                              icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                          // Status sub-filters
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _buildStatusChip('All', 'all'),
+                                  const SizedBox(width: 8),
+                                  _buildStatusChip('Confirmed', 'confirmed'),
+                                  const SizedBox(width: 8),
+                                  _buildStatusChip('Pending', 'pending'),
+                                  const SizedBox(width: 8),
+                                  _buildStatusChip('Cancelled', 'cancelled'),
+                                ],
+                              ),
                             ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: AppColors.outline),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
                 Expanded(
                   child: filtered.isEmpty
-                      ? const _EmptyState()
+                      ? _searchQuery.trim().isNotEmpty
+                          ? _SearchEmptyState(query: _searchQuery)
+                          : const _EmptyState()
                       : RefreshIndicator(
                           onRefresh: _refresh,
                           child: ListView.separated(
@@ -526,6 +574,40 @@ class _DoctorAppointmentTile extends StatelessWidget {
               style: AppTextStyles.bodySmall.copyWith(color: statusColor),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// _SearchEmptyState.
+class _SearchEmptyState extends StatelessWidget {
+  final String query;
+
+  /// _SearchEmptyState.
+  const _SearchEmptyState({required this.query});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.search_off_outlined, size: 64, color: AppColors.textTertiary),
+            const SizedBox(height: 16),
+            Text(
+              'No results found',
+              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No appointments match "$query"',
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );

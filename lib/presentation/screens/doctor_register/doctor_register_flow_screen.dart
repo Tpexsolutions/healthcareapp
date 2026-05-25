@@ -161,6 +161,7 @@ class _DoctorRegisterFlowScreenState extends State<DoctorRegisterFlowScreen> {
       'sessionTwoEnabled': _data.sessionTwoEnabled,
       'sessionTwoFrom': _data.sessionTwoEnabled ? _toHHmm(_data.sessionTwoFrom) : null,
       'sessionTwoTo': _data.sessionTwoEnabled ? _toHHmm(_data.sessionTwoTo) : null,
+      'appointmentDuration': _data.appointmentDuration,
     };
   }
 

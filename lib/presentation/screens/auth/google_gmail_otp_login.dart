@@ -4,9 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tpex_healthcare/presentation/screens/admin/admin_home_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/common/bottom_nav_bar.dart';
+import 'package:tpex_healthcare/presentation/screens/patient_register/patient_register_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/register_as/register_as_screen.dart';
 import 'package:tpex_healthcare/services/auth_service.dart';
+import 'package:tpex_healthcare/services/e2ee_service.dart';
+import 'package:tpex_healthcare/services/push_notification_service.dart';
+import 'package:tpex_healthcare/services/storage_service.dart';
 
-import 'otp_screen.dart';
+// OTP REMOVED: import 'otp_screen.dart';
 
 class GoogleGmailOtpLogin {
   static const String _webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID', defaultValue: '');
@@ -100,11 +107,10 @@ class GoogleGmailOtpLogin {
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
 
-      Map<String, dynamic>? otpResult;
-
+      Map<String, dynamic>? loginResult;
       try {
         final AuthService authService = AuthService();
-        otpResult = await authService.sendOtp(email);
+        loginResult = await authService.directLogin(email);
       } finally {
         if (context.mounted && Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
@@ -112,44 +118,71 @@ class GoogleGmailOtpLogin {
       }
 
       if (!context.mounted) return;
-      final result = otpResult ?? <String, dynamic>{};
-      final success = result['success'] == true;
-      final initialResendSeconds = (result['cooldownSeconds'] as num?)?.toInt() ?? 30;
 
-      if (success) {
-        _startCooldown(seconds: initialResendSeconds);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('OTP sent successfully to your Gmail'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        final message = (result['message'] ?? '').toString().trim();
-        final retryAfterSeconds = (result['retryAfterSeconds'] as num?)?.toInt() ?? 30;
-        _startCooldown(seconds: retryAfterSeconds);
+      final result = loginResult ?? <String, dynamic>{};
+      final success = result['success'] == true;
+      final token = result['accessToken'] as String?;
+
+      if (!success || token == null || token.trim().isEmpty) {
+        final message = (result['message'] ?? 'Login failed').toString().trim();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              message.isEmpty
-                  ? 'You can login again after $retryAfterSeconds seconds.'
-                  : message,
-              style: GoogleFonts.inter(),
-            ),
-            backgroundColor: Colors.orange,
+            content: Text(message.isEmpty ? 'Login failed' : message, style: GoogleFonts.inter()),
+            backgroundColor: Colors.red,
           ),
         );
         return;
       }
 
-      Navigator.push(
+      await StorageService.saveAuthToken(token);
+      await StorageService.saveUserEmail(email);
+      await StorageService.saveLogin();
+
+      final userId = ((result['user'] as Map?)?['id'] ?? '').toString().trim();
+      await PushNotificationService.login(userId);
+
+      try {
+        await E2eeService().ensureInitialized();
+        await E2eeService().publishMyBundle();
+      } catch (_) {}
+
+      final isRegistered = result['isRegistered'] == true;
+      final backendRole = result['role'] as String?;
+
+      if (isRegistered && backendRole != null && backendRole.trim().isNotEmpty) {
+        await StorageService.saveUserRole(backendRole);
+        if (backendRole == 'patient') {
+          await StorageService.setPatientProfileCompleted(true);
+        }
+      }
+
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Login successful!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      final hasRole = await StorageService.hasSelectedUserRole();
+      final role = hasRole ? await StorageService.getUserRole() : null;
+      final patientCompleted = (role == 'patient') ? await StorageService.isPatientProfileCompleted() : true;
+
+      if (!context.mounted) return;
+      Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (_) => OtpScreen(
-            email: email,
-            initialResendSeconds: initialResendSeconds,
-          ),
+          builder: (_) {
+            if (backendRole == 'admin') return const AdminHomeScreen();
+            if (isRegistered) return const BottomNavBar();
+            if (!hasRole) return const RegisterAsScreen();
+            if (role == 'patient' && !patientCompleted) {
+              return const PatientRegisterScreen();
+            }
+            return const BottomNavBar();
+          },
         ),
+        (route) => false,
       );
     } catch (e) {
       if (!context.mounted) return;

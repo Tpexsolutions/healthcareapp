@@ -62,4 +62,6 @@ class DoctorRegisterData {
   bool sessionTwoEnabled = true;
   TimeOfDay? sessionTwoFrom;
   TimeOfDay? sessionTwoTo;
+
+  int appointmentDuration = 30;
 }

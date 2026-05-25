@@ -254,6 +254,83 @@ class _AllDaysTiming extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 24),
+        // Appointment Duration Selector
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.outline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    height: 40,
+                    width: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.timer_outlined, color: AppColors.primary),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Time Per Appointment',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Select how long each appointment should be',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [15, 20, 30, 45, 60, 90, 120].map((duration) {
+                  final isSelected = data.appointmentDuration == duration;
+                  return ChoiceChip(
+                    label: Text('$duration min'),
+                    selected: isSelected,
+                    onSelected: (selected) {
+                      if (selected) {
+                        data.appointmentDuration = duration;
+                        onChanged();
+                      }
+                    },
+                    backgroundColor: AppColors.surfaceVariant,
+                    selectedColor: AppColors.primarySoft,
+                    labelStyle: theme.textTheme.bodyMedium?.copyWith(
+                      color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(
+                        color: isSelected ? AppColors.primary : AppColors.outline,
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

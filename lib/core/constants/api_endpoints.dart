@@ -6,6 +6,9 @@
  
  class ApiEndpoints {
   // Base URL of the backend server.
+  // Production: https://backendofmedicalapp11.onrender.com/
+  // Development (Android emulator): http://10.0.2.2:5000
+  // Development (iOS simulator): http://localhost:5000
   static String get _defaultBaseUrl {
     if (defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:5000';
@@ -34,13 +37,15 @@
     if (selected.trim().isNotEmpty) return selected.trim();
     return _defaultBaseUrl;
   }
-  // For physical device, use your computer's IP: http://192.168.x.x:3000
-  // For Android emulator, use: http://10.0.2.2:3000
-  // For iOS simulator, use: http://localhost:3000
+  // Production server: https://backendofmedicalapp11.onrender.com/
+  // For physical device (local dev), use your computer's IP: http://192.168.x.x:5000
+  // For Android emulator, use: http://10.0.2.2:5000
+  // For iOS simulator, use: http://localhost:5000
 
   // Auth endpoints (OTP login)
   static const String login = '/auth/login';
-  static const String verifyOtp = '/auth/verify-otp';
+  // OTP REMOVED:
+  // static const String verifyOtp = '/auth/verify-otp';
 
   // Patient endpoints
   static const String patientRegister = '/patients/register';
@@ -118,4 +123,9 @@
       '/payments/appointments/$appointmentId/verify';
   static String paymentFailForAppointment(String appointmentId) =>
       '/payments/appointments/$appointmentId/fail';
+
+  // Referral endpoints
+  static const String referrals = '/referrals';
+  static const String myPendingReferral = '/referrals/me/pending';
+  static String respondToReferral(String referralId) => '/referrals/$referralId/respond';
 }

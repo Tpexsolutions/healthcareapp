@@ -21,8 +21,8 @@ abstract class UserRepository {
   Future<Either<Failure, void>> forgotPassword(String email);
   /// resetPassword.
   Future<Either<Failure, void>> resetPassword(String token, String newPassword);
-  /// verifyOtp.
-  Future<Either<Failure, void>> verifyOtp(String email, String otp);
+  // OTP REMOVED:
+  // Future<Either<Failure, void>> verifyOtp(String email, String otp);
   
   // User Management
   Future<Either<Failure, User>> getCurrentUser();

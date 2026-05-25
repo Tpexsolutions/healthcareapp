@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +9,7 @@ import 'package:tpex_healthcare/domain/entities/appointment_entity.dart';
 import 'package:tpex_healthcare/presentation/blocs/appointment/appointment_bloc.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor/doctor_detail_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/chat/chat_screen.dart';
+import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
 import 'package:tpex_healthcare/services/chat_service.dart';
 
@@ -20,11 +23,25 @@ class MyAppointmentsTabScreen extends StatefulWidget {
 class _MyAppointmentsTabScreenState extends State<MyAppointmentsTabScreen> {
   String _typeFilter = 'today';
   List<AppointmentEntity> _cachedAppointments = const [];
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     context.read<AppointmentBloc>().add(LoadAppointments());
+  }
+
+  void _onDebouncedSearchChanged(String value) {
+    setState(() {
+      _searchQuery = value;
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   bool _isSameDay(DateTime a, DateTime b) {
@@ -139,10 +156,43 @@ class _MyAppointmentsTabScreenState extends State<MyAppointmentsTabScreen> {
             }
 
             final appointments = state is AppointmentsLoaded ? state.appointments : _cachedAppointments;
-            final filtered = _applyTypeFilter(appointments);
+            final typeFiltered = _applyTypeFilter(appointments);
+
+            final q = _searchQuery.trim().toLowerCase();
+            final filtered = q.isEmpty
+                ? typeFiltered
+                : typeFiltered.where((a) {
+                    final doctorName = a.doctor.name.toLowerCase();
+                    final specialty = a.doctor.specialty.toLowerCase();
+                    final location = a.doctor.location.toLowerCase();
+                    final status = a.status.toLowerCase();
+                    final type = a.consultationType.toLowerCase();
+                    final patientName = a.patientName.toLowerCase();
+                    final timeSlot = a.timeSlot.toLowerCase();
+                    final date = DateFormat('MMM d, y').format(a.dateTime.toLocal()).toLowerCase();
+
+                    return doctorName.contains(q) ||
+                        specialty.contains(q) ||
+                        location.contains(q) ||
+                        status.contains(q) ||
+                        type.contains(q) ||
+                        patientName.contains(q) ||
+                        timeSlot.contains(q) ||
+                        date.contains(q);
+                  }).toList(growable: false);
 
             return Column(
               children: [
+                // Search bar
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: AppSearchField(
+                    controller: _searchController,
+                    hintText: 'Search by doctor, specialty, status...',
+                    debounceDuration: const Duration(milliseconds: 250),
+                    onDebouncedChanged: _onDebouncedSearchChanged,
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   child: SingleChildScrollView(
@@ -226,7 +276,9 @@ class _MyAppointmentsTabScreenState extends State<MyAppointmentsTabScreen> {
                 ),
                 Expanded(
                   child: filtered.isEmpty
-                      ? const _FilteredEmptyState()
+                      ? _searchQuery.trim().isNotEmpty
+                          ? _SearchEmptyState(query: _searchQuery)
+                          : const _FilteredEmptyState()
                       : _AppointmentsList(
                           appointments: filtered,
                           onRefresh: _refresh,
@@ -262,6 +314,38 @@ class _FilteredEmptyState extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'No appointments match the selected section.',
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchEmptyState extends StatelessWidget {
+  final String query;
+
+  const _SearchEmptyState({required this.query});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.search_off_outlined, size: 64, color: AppColors.textTertiary),
+            const SizedBox(height: 16),
+            Text(
+              'No results found',
+              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No appointments match "$query"',
               style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
               textAlign: TextAlign.center,
             ),

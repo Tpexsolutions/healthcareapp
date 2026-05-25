@@ -8,7 +8,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:tpex_healthcare/services/auth_service.dart';
 
 import 'google_gmail_otp_login.dart';
-import 'otp_screen.dart';
+// OTP REMOVED: import 'otp_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/admin/admin_home_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/common/bottom_nav_bar.dart';
+import 'package:tpex_healthcare/presentation/screens/patient_register/patient_register_screen.dart';
+import 'package:tpex_healthcare/presentation/screens/register_as/register_as_screen.dart';
+import 'package:tpex_healthcare/services/push_notification_service.dart';
+import 'package:tpex_healthcare/services/storage_service.dart';
+import 'package:tpex_healthcare/services/e2ee_service.dart';
 
 // LoginScreen is the first authentication screen.
 //
@@ -220,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   /// SizedBox.
                   const SizedBox(height: 24),
                   
-                  // Get OTP Button
+                  // Login Button (OTP REMOVED - Direct Login)
                   SizedBox(
                     width: double.infinity,
                     height: 56,
@@ -230,59 +237,76 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (_formKey.currentState!.validate()) {
                           final email = emailController.text.trim();
 
-                          if (_isCooldownActiveFor(email)) {
-                            if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'You can login again after $_cooldownRemainingSeconds seconds.',
-                                ),
-                                backgroundColor: Colors.orange,
-                              ),
-                            );
-                            return;
-                          }
-
                           setState(() => _isLoading = true);
                           try {
-                            // Ask backend to send the OTP to the email.
-                            final result = await _authService.sendOtp(email);
+                            // OTP REMOVED: Direct login without OTP verification
+                            final result = await _authService.directLogin(email);
                             if (!mounted) return;
 
                             final success = result['success'] == true;
-                            if (success) {
+                            final token = result['accessToken'] as String?;
+
+                            if (success && token != null) {
+                              // Save auth data
+                              await StorageService.saveAuthToken(token);
+                              await StorageService.saveUserEmail(email);
+                              await StorageService.saveLogin();
+
+                              final userId = ((result['user'] as Map?)?['id'] ?? '').toString().trim();
+                              await PushNotificationService.login(userId);
+
+                              try {
+                                await E2eeService().ensureInitialized();
+                                await E2eeService().publishMyBundle();
+                              } catch (_) {}
+
+                              final isRegistered = result['isRegistered'] == true;
+                              final backendRole = result['role'] as String?;
+
+                              if (isRegistered && backendRole != null && backendRole.trim().isNotEmpty) {
+                                await StorageService.saveUserRole(backendRole);
+                                if (backendRole == 'patient') {
+                                  await StorageService.setPatientProfileCompleted(true);
+                                }
+                              }
+
+                              if (!mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('OTP sent successfully to your email'),
+                                  content: Text('Login successful!'),
                                   backgroundColor: Colors.green,
                                 ),
                               );
 
-                              final cooldownSeconds = (result['cooldownSeconds'] as num?)?.toInt() ?? 30;
-                              _startCooldown(email: email, seconds: cooldownSeconds);
-                              Navigator.push(
+                              // Navigate based on role/registration
+                              final hasRole = await StorageService.hasSelectedUserRole();
+                              final role = hasRole ? await StorageService.getUserRole() : null;
+                              final patientCompleted = (role == 'patient')
+                                  ? await StorageService.isPatientProfileCompleted()
+                                  : true;
+
+                              if (!mounted) return;
+                              Navigator.pushAndRemoveUntil(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => OtpScreen(
-                                    email: email,
-                                    initialResendSeconds: cooldownSeconds,
-                                  ),
+                                  builder: (_) {
+                                    if (backendRole == 'admin') return const AdminHomeScreen();
+                                    if (isRegistered) return const BottomNavBar();
+                                    if (!hasRole) return const RegisterAsScreen();
+                                    if (role == 'patient' && !patientCompleted) {
+                                      return const PatientRegisterScreen();
+                                    }
+                                    return const BottomNavBar();
+                                  },
                                 ),
+                                (route) => false,
                               );
                             } else {
-                              final message = (result['message'] ?? '').toString().trim();
-                              final retryAfterSeconds = (result['retryAfterSeconds'] as num?)?.toInt() ?? 30;
-
-                              _startCooldown(email: email, seconds: retryAfterSeconds);
-
+                              final message = (result['message'] ?? 'Login failed').toString().trim();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(
-                                    message.isEmpty
-                                        ? 'You can login again after $retryAfterSeconds seconds.'
-                                        : message,
-                                  ),
-                                  backgroundColor: Colors.orange,
+                                  content: Text(message),
+                                  backgroundColor: Colors.red,
                                 ),
                               );
                             }
@@ -317,40 +341,19 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             )
                           : Text(
-                              'Get OTP',
+                              'Login',
                               style: GoogleFonts.inter(
-                                fontSize: 18, 
-                                fontWeight: FontWeight.w600, 
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
                                 color: theme.colorScheme.onPrimary
                               ),
                             ),
                     ),
                   ),
-                  
+
                   /// SizedBox.
-                  const SizedBox(height: 40),
-                  
-                  // "or" Divider
-                  Row(
-                    children: [
-                      /// Expanded.
-                      const Expanded(child: Divider(thickness: 1, color: Color(0xFFF0F0F0))),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text(
-                          'or', 
-                          style: GoogleFonts.inter(color: const Color(0xFF7C7C7C), fontSize: 16)
-                        ),
-                      ),
-                      /// Expanded.
-                      const Expanded(child: Divider(thickness: 1, color: Color(0xFFF0F0F0))),
-                    ],
-                  ),
-                  
-                  /// SizedBox.
-                  const SizedBox(height: 40),
-                  
-                  // Social Login Buttons
+                  const SizedBox(height: 16),
+
                   _buildSocialButton(
                     text: 'Continue with Google',
                     iconPath: 'assets/icons/google_logo.png',

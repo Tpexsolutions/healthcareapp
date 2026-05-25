@@ -58,6 +58,13 @@ class UserService {
         } else if (e.response?.statusCode == 401) {
           errorMessage = 'Unauthorized. Please login again.';
         }
+        if (e.response?.statusCode == 401) {
+          try {
+            await StorageService.logout();
+          } catch (_) {
+            // Ignore.
+          }
+        }
       } else if (e.message != null) {
         errorMessage = e.message!;
       }

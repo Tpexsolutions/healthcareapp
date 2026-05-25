@@ -27,6 +27,7 @@ class HomeServicesSection extends StatefulWidget {
   final VoidCallback onOnlineConsultation;
   final ValueChanged<String> onComingSoon;
   final Widget? betweenProblemAndDoctors;
+  final bool showFindDoctor;
 
   /// HomeServicesSection.
   const HomeServicesSection({
@@ -35,6 +36,7 @@ class HomeServicesSection extends StatefulWidget {
     required this.onOnlineConsultation,
     required this.onComingSoon,
     this.betweenProblemAndDoctors,
+    this.showFindDoctor = true,
   });
 
   @override
@@ -100,7 +102,7 @@ class _HomeServicesSectionState extends State<HomeServicesSection> {
             Expanded(
               child: _ServiceCard(
                 // Opens online consultation flow.
-                title: 'Online Consult',
+                title: 'Online consultation',
                 subtitle: 'Connect Now',
                 imageAsset: 'assets/images/image3sl.png',
                 onTap: widget.onOnlineConsultation,
@@ -111,44 +113,46 @@ class _HomeServicesSectionState extends State<HomeServicesSection> {
         /// SizedBox.
         const SizedBox(height: 20),
         // Category section (currently routed to "coming soon").
-        const _SectionHeader(
-          title: 'Find Doctor',
-        ),
-        /// SizedBox.
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final crossAxisCount = w < 480 ? 3 : 4;
-            final spacing = w < 360 ? 10.0 : 12.0;
-            final textScale = MediaQuery.textScaleFactorOf(context).clamp(1.0, 1.4);
-            final baseExtent = w < 360 ? 112.0 : 114.0;
-            final tileExtent = baseExtent + ((textScale - 1.0) * 18.0);
+        if (widget.showFindDoctor) ...[
+          const _SectionHeader(
+            title: 'Find Doctor',
+          ),
+          /// SizedBox.
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final crossAxisCount = w < 480 ? 3 : 4;
+              final spacing = w < 360 ? 10.0 : 12.0;
+              final textScale = MediaQuery.textScaleFactorOf(context).clamp(1.0, 1.4);
+              final baseExtent = w < 360 ? 112.0 : 114.0;
+              final tileExtent = baseExtent + ((textScale - 1.0) * 18.0);
 
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                crossAxisSpacing: spacing,
-                mainAxisSpacing: spacing,
-                mainAxisExtent: tileExtent,
-              ),
-              itemCount: _cats.length,
-              itemBuilder: (context, i) {
-                final c = _cats[i];
-                /// _CategoryTile.
-                return _CategoryTile(
-                  label: c.label,
-                  icon: c.icon,
-                  color: c.color,
-                  // For now categories are just UI; parent decides what "coming soon" does.
-                  onTap: () => widget.onComingSoon(c.label),
-                );
-              },
-            );
-          },
-        ),
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                  mainAxisExtent: tileExtent,
+                ),
+                itemCount: _cats.length,
+                itemBuilder: (context, i) {
+                  final c = _cats[i];
+                  /// _CategoryTile.
+                  return _CategoryTile(
+                    label: c.label,
+                    icon: c.icon,
+                    color: c.color,
+                    // For now categories are just UI; parent decides what "coming soon" does.
+                    onTap: () => widget.onComingSoon(c.label),
+                  );
+                },
+              );
+            },
+          ),
+        ],
         if (widget.betweenProblemAndDoctors != null) ...[
           const SizedBox(height: 14),
           widget.betweenProblemAndDoctors!,
@@ -1153,7 +1157,7 @@ class _OfferCard extends StatelessWidget {
                       'Book your\nappointment',
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w900,
-                        color: AppColors.primary,
+                        color: AppColors.textPrimary,
                         height: 1.12,
                         letterSpacing: 0.2,
                       ),

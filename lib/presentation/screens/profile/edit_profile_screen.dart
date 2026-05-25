@@ -116,6 +116,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _sessionTwoEnabled = true;
   TimeOfDay? _sessionTwoFrom;
   TimeOfDay? _sessionTwoTo;
+  int _appointmentDuration = 30;
 
   final PatientService _patientService = PatientService();
   final DoctorService _doctorService = DoctorService();
@@ -441,6 +442,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _sessionOneTo = _parseHHmm(timing['sessionOneTo']?.toString());
         _sessionTwoFrom = _parseHHmm(timing['sessionTwoFrom']?.toString());
         _sessionTwoTo = _parseHHmm(timing['sessionTwoTo']?.toString());
+        _appointmentDuration = ((timing['appointmentDuration'] as num?) ?? 30).toInt();
       } else {
         // Patient profile is simpler.
         final res = await _patientService.getMyPatientProfile();
@@ -532,6 +534,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           sessionTwoEnabled: _sessionTwoEnabled,
           sessionTwoFrom: _sessionTwoEnabled ? _toHHmm(_sessionTwoFrom) : null,
           sessionTwoTo: _sessionTwoEnabled ? _toHHmm(_sessionTwoTo) : null,
+          appointmentDuration: _appointmentDuration,
         );
 
         final shouldUploadIdentityDocs =

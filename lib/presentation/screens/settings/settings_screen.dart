@@ -4,7 +4,6 @@ import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/presentation/screens/profile/help_support_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/profile/terms_conditions_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/settings/about_app_screen.dart';
-import 'package:tpex_healthcare/presentation/screens/settings/notification_settings_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/settings/privacy_policy_screen.dart';
 import 'package:tpex_healthcare/presentation/screens/auth/login_screen.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
@@ -134,21 +133,6 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 _SettingsRow(
-                  icon: Icons.notifications_none_outlined,
-                  title: 'Notifications',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const NotificationSettingsScreen()),
-                    );
-                  },
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(12),
-                    topRight: Radius.circular(12),
-                  ),
-                ),
-                const Divider(height: 1, color: AppColors.outline),
-                _SettingsRow(
                   icon: Icons.help_outline,
                   title: 'Help and Support',
                   onTap: () {
@@ -157,6 +141,10 @@ class SettingsScreen extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
                     );
                   },
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(12),
+                    topRight: Radius.circular(12),
+                  ),
                 ),
                 const Divider(height: 1, color: AppColors.outline),
                 _SettingsRow(

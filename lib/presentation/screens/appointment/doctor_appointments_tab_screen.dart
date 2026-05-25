@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:tpex_healthcare/core/constants/app_colors.dart';
 import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
+import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
 import 'package:tpex_healthcare/services/chat_service.dart';
 import 'package:tpex_healthcare/services/chat_socket_service.dart';
@@ -35,6 +36,8 @@ class _DoctorAppointmentsTabScreenState extends State<DoctorAppointmentsTabScree
   List<Map<String, dynamic>> _cachedAppointments = const [];
   bool _refreshInProgress = false;
   bool _hasLoadedFromNetwork = false;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   List<Map<String, dynamic>> _mergeAppointmentLists(
     List<Map<String, dynamic>> base,
@@ -101,9 +104,16 @@ class _DoctorAppointmentsTabScreenState extends State<DoctorAppointmentsTabScree
     });
   }
 
+  void _onDebouncedSearchChanged(String value) {
+    setState(() {
+      _searchQuery = value;
+    });
+  }
+
   @override
   void dispose() {
     _appointmentChangedSub?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -309,10 +319,53 @@ class _DoctorAppointmentsTabScreenState extends State<DoctorAppointmentsTabScree
 
             final appointments = _cachedAppointments;
 
-            final filtered = _applyTypeFilter(appointments);
+            final typeFiltered = _applyTypeFilter(appointments);
+
+            final q = _searchQuery.trim().toLowerCase();
+            final filtered = q.isEmpty
+                ? typeFiltered
+                : typeFiltered.where((a) {
+                    final patient = (a['patient'] as Map?)?.cast<String, dynamic>() ?? const {};
+                    final patientName = (patient['fullName'] as String? ?? '').toLowerCase();
+                    final patientPhone = (patient['phone'] as String? ?? '').toLowerCase();
+                    final patientEmail = (patient['email'] as String? ?? '').toLowerCase();
+                    final bookedFor = (a['patientName'] as String? ?? '').toLowerCase();
+                    final status = (a['status'] as String? ?? '').toLowerCase();
+                    final type = (a['consultationType'] as String? ?? '').toLowerCase();
+                    final timeSlot = (a['timeSlot'] as String? ?? '').toLowerCase();
+
+                    final dateTimeRaw = a['dateTime'];
+                    final dateTime = dateTimeRaw is String
+                        ? DateTime.tryParse(dateTimeRaw)
+                        : dateTimeRaw is DateTime
+                            ? dateTimeRaw
+                            : null;
+                    final dateStr = dateTime != null
+                        ? DateFormat('MMM d, y').format(dateTime.toLocal()).toLowerCase()
+                        : '';
+
+                    return patientName.contains(q) ||
+                        patientPhone.contains(q) ||
+                        patientEmail.contains(q) ||
+                        bookedFor.contains(q) ||
+                        status.contains(q) ||
+                        type.contains(q) ||
+                        timeSlot.contains(q) ||
+                        dateStr.contains(q);
+                  }).toList(growable: false);
 
             return Column(
               children: [
+                // Search bar
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: AppSearchField(
+                    controller: _searchController,
+                    hintText: 'Search by patient, status, type...',
+                    debounceDuration: const Duration(milliseconds: 250),
+                    onDebouncedChanged: _onDebouncedSearchChanged,
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   child: SingleChildScrollView(
@@ -396,7 +449,9 @@ class _DoctorAppointmentsTabScreenState extends State<DoctorAppointmentsTabScree
                 ),
                 Expanded(
                   child: filtered.isEmpty
-                      ? const _FilteredEmptyState()
+                      ? _searchQuery.trim().isNotEmpty
+                          ? _SearchEmptyState(query: _searchQuery)
+                          : const _FilteredEmptyState()
                       : _DoctorAppointmentsList(
                           appointments: filtered,
                           onRefresh: _refresh,
@@ -644,6 +699,38 @@ class _DoctorAppointmentTile extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchEmptyState extends StatelessWidget {
+  final String query;
+
+  const _SearchEmptyState({required this.query});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.search_off_outlined, size: 64, color: AppColors.textTertiary),
+            const SizedBox(height: 16),
+            Text(
+              'No results found',
+              style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No appointments match "$query"',
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );

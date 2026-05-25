@@ -8,8 +8,10 @@ import 'package:tpex_healthcare/core/constants/app_text_styles.dart';
 import 'package:tpex_healthcare/presentation/screens/doctor/doctor_patient_history_screen.dart';
 import 'package:tpex_healthcare/presentation/widgets/app_search_field.dart';
 import 'package:tpex_healthcare/presentation/widgets/loading_indicator.dart';
+import 'package:tpex_healthcare/presentation/screens/referral/select_doctor_for_referral_screen.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
 import 'package:tpex_healthcare/services/chat_socket_service.dart';
+import 'package:tpex_healthcare/services/referral_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
 
 class DoctorPatientsScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class DoctorPatientsScreen extends StatefulWidget {
 class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
   final AppointmentService _service = AppointmentService();
   final ChatSocketService _socket = ChatSocketService();
+  final ReferralService _referralService = ReferralService();
   StreamSubscription<Map<String, dynamic>>? _appointmentChangedSub;
   late Future<List<Map<String, dynamic>>> _future;
   final TextEditingController _searchController = TextEditingController();
@@ -68,6 +71,39 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
       _future = _load();
     });
     await _future;
+  }
+
+  Future<void> _startReferral({
+    required String patientId,
+  }) async {
+    final id = patientId.trim();
+    if (id.isEmpty) return;
+
+    final selected = await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const SelectDoctorForReferralScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+    if (selected == null) return;
+    if (selected is! dynamic) return;
+
+    final toDoctorId = (selected.id?.toString() ?? '').trim();
+    if (toDoctorId.isEmpty) return;
+
+    try {
+      await _referralService.createReferral(patientId: id, toDoctorId: toDoctorId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Referral sent')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   @override
@@ -230,11 +266,16 @@ class _DoctorPatientsScreenState extends State<DoctorPatientsScreen> {
                                 style: AppTextStyles.bodySmall,
                               ),
                             ),
-                            isThreeLine: true,
-                            trailing: const Column(
+                            trailing: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                                TextButton(
+                                  onPressed: id.trim().isEmpty
+                                      ? null
+                                      : () => _startReferral(patientId: id),
+                                  child: const Text('Referral'),
+                                ),
+                                const Icon(Icons.chevron_right, color: AppColors.textSecondary),
                               ],
                             ),
                           ),

@@ -27,9 +27,11 @@ import 'package:tpex_healthcare/presentation/screens/doctor/doctor_detail_screen
 import 'package:tpex_healthcare/presentation/screens/common/bottom_nav_bar.dart';
 import 'package:tpex_healthcare/presentation/screens/home/widgets/home_header_section.dart';
 import 'package:tpex_healthcare/presentation/screens/home/widgets/home_services_section.dart';
+import 'package:tpex_healthcare/presentation/screens/referral/referral_details_screen.dart';
 import 'package:tpex_healthcare/services/appointment_service.dart';
 import 'package:tpex_healthcare/services/doctor_service.dart';
 import 'package:tpex_healthcare/services/patient_service.dart';
+import 'package:tpex_healthcare/services/referral_service.dart';
 import 'package:tpex_healthcare/services/storage_service.dart';
 import 'package:tpex_healthcare/services/user_service.dart';
 
@@ -226,6 +228,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final AppointmentRepositoryBackend _appointmentRepo = AppointmentRepositoryBackend();
   final Dio _dio = Dio();
   final UserService _userService = UserService();
+  final ReferralService _referralService = ReferralService();
 
   String _displayName = '';
   String _locationText = '';
@@ -233,6 +236,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Uint8List? _profilePhotoBytes;
 
   bool _isPatient = false;
+  Future<Map<String, dynamic>?> _pendingReferralFuture = Future.value(null);
   Future<AppointmentEntity?> _lastAppointmentFuture = Future.value(null);
   Future<AppointmentEntity?> _latestAppointmentFuture = Future.value(null);
 
@@ -240,6 +244,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription<void>? _appointmentsChangedSub;
   DateTime? _lastReverseGeocodeAt;
   String? _lastReverseGeocodeKey;
+
+  Future<Map<String, dynamic>?> _fetchPendingReferral() async {
+    try {
+      final res = await _referralService.getMyPendingReferral();
+      final r = res['referral'];
+      if (r is Map) {
+        return r.cast<String, dynamic>();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   String _sanitizeCityOneWord(String raw) {
     final trimmed = raw.trim();
@@ -340,6 +357,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _isPatient = isPatient;
+      _pendingReferralFuture = isPatient ? _fetchPendingReferral() : Future.value(null);
       _lastAppointmentFuture = isPatient ? _fetchLastAppointment() : Future.value(null);
       _latestAppointmentFuture = isPatient ? _fetchLatestAppointment() : Future.value(null);
     });
@@ -574,10 +592,74 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     _navigateTo(context, const DoctorListScreen()),
                 onComingSoon: (featureName) =>
                     _showComingSoon(context, featureName),
+                showFindDoctor: _isPatient,
                 betweenProblemAndDoctors: !_isPatient
                     ? null
                     : Column(
                         children: [
+                          FutureBuilder<Map<String, dynamic>?>(
+                            future: _pendingReferralFuture,
+                            builder: (context, snap) {
+                              if (snap.connectionState != ConnectionState.done) {
+                                return const SizedBox.shrink();
+                              }
+                              final referral = snap.data;
+                              if (referral == null) {
+                                return const SizedBox.shrink();
+                              }
+
+                              final toDoctor = (referral['toDoctor'] is Map)
+                                  ? (referral['toDoctor'] as Map).cast<String, dynamic>()
+                                  : const <String, dynamic>{};
+                              final toName = (toDoctor['fullName']?.toString() ?? '').trim();
+
+                              return Column(
+                                children: [
+                                  Card(
+                                    elevation: 1,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    child: ListTile(
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      leading: const Icon(Icons.campaign_outlined, color: AppColors.primary),
+                                      title: Text(
+                                        'Referral',
+                                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.w900,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                      ),
+                                      subtitle: Text(
+                                        toName.isEmpty
+                                            ? 'A doctor referred you'
+                                            : 'You have been referred to $toName',
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                              color: AppColors.textSecondary,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                                      onTap: () async {
+                                        await Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => ReferralDetailsScreen(referral: referral),
+                                          ),
+                                        );
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _pendingReferralFuture = _fetchPendingReferral();
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                              );
+                            },
+                          ),
                           _LastAppointmentSection(
                             future: _lastAppointmentFuture,
                             onTap: (appt) => _navigateTo(context, DoctorDetailScreen(doctor: appt.doctor)),

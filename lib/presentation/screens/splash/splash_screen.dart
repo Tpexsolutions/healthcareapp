@@ -60,7 +60,7 @@ class _SplashScreenState extends State<SplashScreen> {
     if (route != null && !route.isCurrent) return;
     // All navigation decisions come from values persisted in local storage.
     // These are typically set during login/role selection/profile completion.
-    final loggedIn = await StorageService.isLoggedIn();
+    bool loggedIn = await StorageService.isLoggedIn();
     final hasRole = loggedIn ? await StorageService.hasSelectedUserRole() : false;
     final role = hasRole ? await StorageService.getUserRole() : null;
     bool isAdmin = role == 'admin';
@@ -77,6 +77,8 @@ class _SplashScreenState extends State<SplashScreen> {
         } else if (backendRole.isNotEmpty) {
           await StorageService.saveUserRole(backendRole);
         }
+        // The call above may have triggered a logout (e.g., 401).
+        loggedIn = await StorageService.isLoggedIn();
       } catch (_) {
         // If network/backend is unavailable, fall back to locally stored role.
       }
